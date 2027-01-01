@@ -1,8 +1,8 @@
 use crate::{
-    prism::{Prism, RGB},
+    prism::Prism,
     scene::*,
-    tracing::{offset, reflect, Stats},
-    STRIDE,
+    sources::Sources,
+    tracing::{reflect, Output, Stats},
 };
 use glam::DVec3 as V;
 use std::{cmp::Ordering, collections::BinaryHeap};
@@ -111,24 +111,20 @@ impl Scene<'_> {
     pub fn run(
         &self,
         work: &mut Work,
-        source: Ray,
-        count: usize,
-        mut emit: impl FnMut(usize, [f32; STRIDE]),
+        sources: Sources,
+        mut output: Output,
     ) -> Result<Stats, String> {
         let mut s = Stats {
-            sources: count,
+            sources: sources.count,
             ..Default::default()
         };
-        for i in 0..count {
+        for (i, source) in sources.rays().enumerate() {
             let start = s.segments;
             let before = s.light.total();
             let mut serial = 0;
             work.0.clear();
             work.0.push(Path {
-                ray: Ray {
-                    origin: source.origin + offset(i, count),
-                    ..source
-                },
+                ray: source,
                 power: 1.,
                 band: None,
                 medium: None,
@@ -146,20 +142,9 @@ impl Scene<'_> {
                 if p.medium.is_some() && !matches!(h.kind, Kind::Glass(_)) {
                     return Err("Missing glass exit".into());
                 }
-                let a = p.ray.origin.as_vec3();
-                let b = h.point.as_vec3();
-                let [r, g, blue] = p.band.map_or([1.; 3], |j| RGB[j]);
-                emit(
-                    s.segments,
-                    [a.x, a.y, a.z, b.x, b.y, b.z, r, g, blue, p.power as f32],
-                );
-                s.segments += 1;
+                output.leg(&mut s, i, p.ray, &h, p.band, p.power)?;
                 match h.kind {
-                    Kind::Wall => {
-                        s.walls += 1;
-                        s.light.wall += p.power;
-                        continue;
-                    }
+                    Kind::Wall => continue,
                     Kind::Mirror(_) if d.dot(h.normal) >= 0. => {
                         s.backs += 1;
                         s.light.back += p.power;
@@ -254,11 +239,8 @@ impl Scene<'_> {
             while let Some(p) = work.0.pop() {
                 s.light.budget += p.power
             }
-            let delta = s.light.total() - before - 1.;
-            if !delta.is_finite() || delta.abs() > 1e-6 {
-                return Err("Source energy mismatch".into());
-            }
+            s.check_source(before)?;
         }
-        Ok(s)
+        s.finish(sources.weight)
     }
 }

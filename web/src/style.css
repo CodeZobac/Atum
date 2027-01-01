@@ -45,3 +45,38 @@ button[aria-pressed="true"] {
   background: #213545;
   border-color: #6e97af;
 }
+.field {
+  grid-template-columns: 100px 1fr;
+  height: 34px;
+}
+.field input {
+  min-width: 0;
+  background: #1a2a38;
+  padding: 4px 7px;
+  border-radius: 4px;
+  color: #f5e0bc;
+}
+.hint {
+  font-size: 12px;
+  color: #b1c3d0;
+  margin: 7px 0;
+}
+.readout {
+  font: 12px/1.6 monospace;
+  color: #ffdb9f;
+}
+@media (max-width: 767px) {
+  main {
+    grid-template-rows: 52svh 48svh;
+    height: 100svh;
+  }
+  aside {
+    min-height: 0;
+  }
+}
+.display-controls button {
+  flex: auto;
+  padding: 6px;
+  white-space: nowrap;
+  font-size: 12px;
+}

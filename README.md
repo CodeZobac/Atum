@@ -1,4 +1,10 @@
-# Atum · Phase 3 — spectral paths
+# Atum · Phase 4 — real sunlight and room projections
+
+Choose **Solar → Sun → prism**. Switch the glass to F2, turn **Beams** off and click **Inspect**. Change Lisbon time from 12:30 to 13:00 to move the spectrum, then to 00:30 to clear it. Only the Sun moves. Compare **Window only** with **Sun → mirror** to measure the 90% return. The power readout is normalized projected area, not lux.
+
+[Daylight](docs/day.svg) · [12:30 F2](docs/solar-spectrum.svg) · [13:00 F2](docs/later.svg) · [Solar model, coordinates and limitations](docs/solar.md)
+
+## Manual spectral paths
 
 Start with **White-light dispersion**. One ray travels along −X from the amber source; look down the Y extrusion and follow seven paths to the room boundary. Switch CDGM H-K9L to SCHOTT F2 without moving the apparatus: the violet-to-red angular spread grows from 1.766° to 5.022°. The engine computes every direction. The wireframe and exposure never bend a ray.
 
@@ -15,7 +21,7 @@ Start with **White-light dispersion**. One ray travels along −X from the amber
 - **Clear miss** moves the mirror sideways; the source stays put. The ray reaches the rear wall at Z = −0.1 m.
 - **Opposing mirrors** starts with acrylic. Compare the 14 legs against perfect mirrors at the default 16-bounce limit. The controls move mirror 1; reflectivity applies to both. Source count and segment count are independent.
 
-Raise Z before tilting a mirror close to the rear wall. Rejected edits leave the last valid paths on screen with a warning. Presets are idealized, not measured. No scatter, distance falloff, nested glass or projection maps.
+Raise Z before tilting a mirror close to the rear wall. Rejected edits leave the last valid paths on screen with a warning. Presets are idealized, not measured. No scatter, distance falloff, nested glass or calibrated irradiance maps.
 
 ## Run from a clean checkout
 
@@ -23,7 +29,7 @@ Use a native linker (e.g. GCC), rustup, Node 24.24.0 with npm 11.21.3 and a mode
 
 ```sh
 rustup toolchain install 1.88.0 --profile minimal --target wasm32-unknown-unknown
-cargo install wasm-pack --version 0.13.1 --locked
+cargo install wasm-pack --version 0.15.2 --locked
 cargo install wasm-bindgen-cli --version 0.2.100 --locked
 cargo test --workspace
 cd web
@@ -51,6 +57,6 @@ npm run check:browser -- http://localhost:5173
 SHOT=/tmp/spectrum.png TIR=/tmp/reflection.png npm run check:browser -- http://localhost:4173 --glass-bench
 ```
 
-Use `--bench` for the optional Phase 2 mirror benchmark. Set `CHROMIUM` to use an installed executable instead. The check uses software WebGL for reproducibility. The canvas `data-stats` attribute reports calculations, beam-only draw calls, view bindings, active instances and rendered frames. React holds settings and a compact diagnostic summary, not paths. Input changes coalesce on the next animation frame; camera and resize events request redraw without retracing.
+Use `--solar-bench` for the nine Phase 4 configurations. Set `SOLAR_SHOTS` to an existing directory for captures. Use `--bench` for the optional Phase 2 mirror benchmark. Set `CHROMIUM` to use an installed executable instead. The check uses software WebGL for reproducibility. The canvas `data-stats` attribute reports calculations, separate beam and projection draw calls, view bindings, active instances and rendered frames. React holds settings and a compact diagnostic summary, not paths. Input changes coalesce on the next animation frame; camera and resize events request redraw without retracing.
 
 [Memory contract](docs/contract.md) · [Validation and limitations](docs/validation.md)

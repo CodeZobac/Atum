@@ -56,9 +56,10 @@ impl Quad {
         }
     }
 }
+pub const WALL_BASE: u32 = 16777217;
 pub struct Room {
-    min: V,
-    max: V,
+    pub min: V,
+    pub max: V,
     pub walls: [Quad; 6],
 }
 impl Room {
@@ -84,7 +85,7 @@ impl Room {
             let u = edge((axis + 1) % 3);
             let v = edge((axis + 2) % 3);
             Quad::new(
-                16777217 + i as u32,
+                WALL_BASE + i as u32,
                 Kind::Wall,
                 [a, a + u, a + u + v, a + v],
                 V::AXES[axis],
