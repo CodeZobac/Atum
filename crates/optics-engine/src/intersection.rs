@@ -6,7 +6,7 @@ pub struct Hit {
     pub normal: V,
     pub surface_id: u32,
     pub kind: Kind,
-    triangle: usize,
+    pub triangle: usize,
 }
 // Two-sided Möller–Trumbore. Determinant tolerance scales with twice the area.
 impl Triangle {

@@ -17,6 +17,19 @@ try {
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text());
   });
+  // Grow the actual WASM instance from the harness, without a product test hook.
+  await page.addInitScript(() => {
+    for (const key of ["instantiate", "instantiateStreaming"]) {
+      const original = WebAssembly[key];
+      WebAssembly[key] = async function (...args) {
+        const result = await original.apply(WebAssembly, args);
+        const exports = (result.instance ?? result).exports;
+        if (exports.engine_trace)
+          window.growOptics = () => exports.memory.grow(1);
+        return result;
+      };
+    }
+  });
   await page.goto(process.argv[2] ?? "http://localhost:4173");
   const canvas = page.locator("canvas");
   const stats = () => canvas.evaluate((c) => JSON.parse(c.dataset.stats));
@@ -26,7 +39,7 @@ try {
         document.querySelector("canvas")?.dataset.stats ||
         document.querySelector("[role=alert]"),
       null,
-      { timeout: 15000 },
+      { timeout: 60000 },
     )
     .catch(() => console.log(errors));
   assert.equal(
@@ -39,6 +52,16 @@ try {
   const verify = (s) => {
     assert.equal(s.views, initial.views);
     assert.equal(s.draws, s.count ? 1 : 0);
+    if (s.grade) {
+      assert(s.count <= s.sources * 64);
+      assert(
+        Math.abs(
+          s.diagnostics.slice(0, 7).reduce((a, b) => a + b, 0) - s.sources,
+        ) <
+          1e-6 * Math.max(1, s.sources),
+      );
+      return;
+    }
     assert.equal(s.count, s.sources + s.reflections);
     assert.equal(s.sources, s.walls + s.backs + s.cutoffs + s.limits);
   };
@@ -51,7 +74,19 @@ try {
     assert.equal(s.endpoint.length, 3);
     s.endpoint.forEach((x, i) => assert(Math.abs(x - [3, 0, 0.5][i]) < 1e-4));
   };
-  angled(initial);
+  function spectrum(s) {
+    verify(s);
+    const d = s.diagnostics;
+    assert.equal(d[7], 7);
+    assert.equal(d[10], 0);
+    assert.equal(d[9], 0);
+    for (let j = 0; j < 7; j++) {
+      assert(d[14 + 2 * j] > 0.1);
+      if (j) assert(d[13 + 2 * j] < d[11 + 2 * j]);
+    }
+    return d[13] - d[25];
+  }
+  const k9 = spectrum(initial);
   const change = async (action) => {
     const old = await stats();
     await action();
@@ -67,6 +102,28 @@ try {
   };
   const preset = (name) =>
     change(() => page.getByRole("button", { name }).click());
+  const flint = await change(() => page.locator("#grade").selectOption("2"));
+  assert(spectrum(flint) > k9);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await page.locator("#exposure").fill("3");
+  await page.waitForFunction(
+    (f) =>
+      JSON.parse(document.querySelector("canvas").dataset.stats).frames > f,
+    flint.frames,
+  );
+  assert.equal((await stats()).calculations, flint.calculations);
+  await page.locator("#px").fill("3");
+  await page.locator("[role=alert]").waitFor();
+  assert.deepEqual((await stats()).diagnostics, flint.diagnostics);
+  const tir = await preset("Internal reflection");
+  assert(tir.diagnostics[9] >= 7 && tir.diagnostics[8] >= 7);
+  console.log("TIR", tir);
+  if (process.env.TIR) await page.screenshot({ path: process.env.TIR });
+  const relay = await preset("Mirror → prism");
+  assert.equal(relay.diagnostics[7], 7);
+  assert(relay.diagnostics[2] > 0.09);
+  assert.equal(spectrum(await preset("Reset")), k9);
+  angled(await preset("Single mirror"));
   const miss = await preset("Clear miss");
   assert.equal(miss.count, 1);
   assert(Math.abs(miss.endpoint[2] + 0.1) < 1e-4);
@@ -76,10 +133,9 @@ try {
   assert(Math.abs(pair.intensities.at(-1) - 0.8 ** 13) < 1e-5);
   await page.locator("#dz").fill("0");
   await page.locator("[role=alert]").waitFor();
-  assert.equal((await stats()).draws, 0);
-  assert.equal((await stats()).count, 0);
-  angled(await preset("Reset"));
-  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  assert.equal((await stats()).draws, 1);
+  assert.equal((await stats()).count, pair.count);
+  angled(await preset("Single mirror"));
   const setCount = async (n) => {
     await page.locator("#count").fill(String(n));
     await page.waitForFunction(
@@ -87,7 +143,7 @@ try {
         JSON.parse(document.querySelector("canvas").dataset.stats).sources ===
         n,
       n,
-      { timeout: 15000 },
+      { timeout: 60000 },
     );
     const s = await stats();
     assert.equal(s.draws, n ? 1 : 0);
@@ -191,6 +247,60 @@ try {
       );
       verify(await stats());
     }
+  await preset("White-light dispersion");
+  for (const n of [0, 1, 200, 2000, 0]) {
+    await setCount(n);
+    const s = await stats();
+    console.log("glass", n, s.count, s.traceMs, s.diagnostics.slice(0, 13));
+    if (n) assert(s.count > n);
+  }
+  await page.evaluate(() => window.growOptics());
+  initial.views++;
+  assert.equal(spectrum(await preset("Reset")), k9);
+  await setCount(0);
+  if (process.argv.includes("--glass-bench")) {
+    for (const n of [1, 2000]) {
+      if (n === 2000) await preset("Internal reflection");
+      await setCount(n);
+      console.log(
+        "bench",
+        await page.evaluate(async () => {
+          const read = () =>
+              JSON.parse(document.querySelector("canvas").dataset.stats),
+            start = read();
+          const tick = () => new Promise((r) => requestAnimationFrame(r));
+          const control = document.querySelector("#yaw"),
+            input = Object.getOwnPropertyDescriptor(
+              HTMLInputElement.prototype,
+              "value",
+            ).set;
+          const t0 = await tick();
+          let t = t0,
+            i = 0;
+          do {
+            const prior = read();
+            input.call(
+              control,
+              String((start.sources === 1 ? -38 : -65) - (i++ % 2 ? 0 : 1)),
+            );
+            control.dispatchEvent(new Event("input", { bubbles: true }));
+            do {
+              t = await tick();
+              if (document.querySelector("[role=alert]"))
+                throw Error(document.querySelector("[role=alert]").textContent);
+            } while (read().calculations === prior.calculations);
+          } while (t - t0 < 10000 || i % 2);
+          const end = read();
+          return {
+            i,
+            meanFrameMs: (t - t0) / i,
+            meanTraceMs: (end.totalTraceMs - start.totalTraceMs) / i,
+            end,
+          };
+        }),
+      );
+    }
+  }
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

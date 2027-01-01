@@ -1,12 +1,21 @@
-# Atum · Phase 2
+# Atum · Phase 3 — spectral paths
 
-Tilt a finite mirror and follow a beam from the amber source to the absorbing room boundary. Drag to orbit, scroll to zoom, or reset the camera and controls. The source is a world-space test fixture, not a solar model.
+Start with **White-light dispersion**. One ray travels along −X from the amber source; look down the Y extrusion and follow seven paths to the room boundary. Switch CDGM H-K9L to SCHOTT F2 without moving the apparatus: the violet-to-red angular spread grows from 1.766° to 5.022°. The engine computes every direction. The wireframe and exposure never bend a ray.
+
+- **Internal reflection** tilts the prism for a 25° entry and total internal reflection. The strongest exits overlap. Check TIR and the truncation readout rather than counting pixels.
+- **Mirror → prism** turns the beam from −Z to +X before entering glass. Change reflectivity or move the mirror. Choosing a mirror-only scene removes the prism.
+- With glass, the depth control counts all surface interactions. Every source gets at most 64 segments; the 0.0001 floor and depth, budget and edge stops are reported separately from absorption. Select one source to read each strongest exit's angle relative to the original source and its power in source units. Seven equal samples and Schlick reflectance are approximations, not a calibrated spectrum.
+
+[Captured F2 spectrum](docs/spectrum.svg) · [Captured H-K9L internal reflection](docs/reflection.svg) · [Material fits](docs/materials.md)
+
+## Mirror presets
+ Drag to orbit, scroll to zoom, or reset the camera and controls. The source is a world-space test fixture, not a solar model.
 
 - **Single mirror** starts at +45° about Y, Z = 0.5 m. The ray turns toward +X. Try 0° to see why overlapping additive lines are a poor brightness meter: read the intensity sequence instead.
 - **Clear miss** moves the mirror sideways; the source stays put. The ray reaches the rear wall at Z = −0.1 m.
 - **Opposing mirrors** starts with acrylic. Compare the 14 legs against perfect mirrors at the default 16-bounce limit. The controls move mirror 1; reflectivity applies to both. Source count and segment count are independent.
 
-Raise Z before tilting a mirror close to the rear wall. Invalid placements or a zero direction hide the paths until corrected. Presets are idealized, not measured. No scatter, distance falloff, prisms or projection maps.
+Raise Z before tilting a mirror close to the rear wall. Rejected edits leave the last valid paths on screen with a warning. Presets are idealized, not measured. No scatter, distance falloff, nested glass or projection maps.
 
 ## Run from a clean checkout
 
@@ -39,9 +48,9 @@ With the relevant server running, in another terminal under `web/`:
 ```sh
 npx playwright install chromium
 npm run check:browser -- http://localhost:5173
-SHOT=/tmp/atum.png npm run check:browser -- http://localhost:4173 --bench
+SHOT=/tmp/spectrum.png TIR=/tmp/reflection.png npm run check:browser -- http://localhost:4173 --glass-bench
 ```
 
-Set `CHROMIUM` to use an installed executable instead. The check uses software WebGL for reproducibility. The canvas `data-stats` attribute reports calculations, beam-only draw calls, view bindings, active instances and rendered frames. React holds settings and a compact diagnostic summary, not paths. Input changes coalesce on the next animation frame; camera and resize events request redraw without retracing.
+Use `--bench` for the optional Phase 2 mirror benchmark. Set `CHROMIUM` to use an installed executable instead. The check uses software WebGL for reproducibility. The canvas `data-stats` attribute reports calculations, beam-only draw calls, view bindings, active instances and rendered frames. React holds settings and a compact diagnostic summary, not paths. Input changes coalesce on the next animation frame; camera and resize events request redraw without retracing.
 
-[Memory contract](docs/contract.md) · [Validation and limitations](docs/validation.md) · [Captured preview (open locally)](docs/preview.svg)
+[Memory contract](docs/contract.md) · [Validation and limitations](docs/validation.md)

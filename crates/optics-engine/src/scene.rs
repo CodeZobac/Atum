@@ -21,6 +21,7 @@ struct Mirror {
 pub enum Kind {
     Wall,
     Mirror(f32),
+    Glass(usize),
 }
 pub struct Triangle {
     pub a: V,
@@ -29,7 +30,7 @@ pub struct Triangle {
     pub tolerance: f64,
 }
 impl Triangle {
-    fn new(a: V, b: V, c: V) -> Self {
+    pub fn new(a: V, b: V, c: V) -> Self {
         let (u, v) = (b - a, c - a);
         Self {
             a,
