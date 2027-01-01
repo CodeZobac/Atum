@@ -1,0 +1,47 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+body {
+  background: radial-gradient(ellipse at 36% 40%, #162633, #070d14 70%);
+  color: #eff6ff;
+  font: 15px system-ui;
+  color-scheme: dark;
+}
+h3,
+small {
+  color: #95aabb;
+  font: 11px monospace;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+h3 {
+  border-top: 1px solid #26333e;
+  padding-top: 18px;
+  margin: 20px 0 10px;
+}
+label {
+  display: grid;
+  grid-template-columns: 33px 1fr 50px;
+  align-items: center;
+  height: 34px;
+  font: 13px monospace;
+}
+output {
+  text-align: right;
+  color: #cee6fa;
+}
+input {
+  accent-color: #86d4f5;
+  width: 100%;
+}
+button {
+  border: 1px solid #354552;
+  border-radius: 6px;
+  padding: 7px 12px;
+  font-size: 13px;
+}
+button:hover,
+button[aria-pressed="true"] {
+  background: #213545;
+  border-color: #6e97af;
+}

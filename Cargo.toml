@@ -1,0 +1,3 @@
+[workspace]
+members = ["crates/optics-engine"]
+resolver = "2"
