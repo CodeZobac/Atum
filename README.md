@@ -1,4 +1,23 @@
-# Atum · Phase 4 — real sunlight and room projections
+# Atum · Phase 5 — Quadro
+
+```sh
+make start
+```
+
+Run at the repository root. Open the **Local** URL printed by Vite, then choose **Quadro**. The Lisbon example combines a silvered mirror and a small F2 prism. Drag a handle, or type a dimension and press Enter. Move the local time slider, then choose **Ficha → Guardar JSON** or **Imprimir / PDF** (A4, 100%, no browser headers). **Abrir JSON** reopens a saved design. Nothing is saved to a server; export before closing the tab.
+
+[Workshop file](docs/oficina.json) · [A4 example](docs/oficina.pdf) · [Front](docs/front.svg) · [3D](docs/inspection.svg) · [Mounting convention](docs/workshop.md) · [Validation](docs/validation.md)
+
+## Local setup
+
+Use a POSIX shell (Linux, macOS or WSL), Make, a native C toolchain and linker (`cc`, e.g. GCC or Xcode Command Line Tools), rustup with its cargo shim on PATH, Node 24+ with npm (tested with 11), network access for installation and a modern WebGL2 browser. Allow npm install scripts. No sudo, global npm packages or toolchain replacement. Stop with Ctrl+C.
+
+`make prepare` uses Rust 1.88.0 from `rust-toolchain.toml`, adds `wasm32-unknown-unknown`, and installs the locked web packages including wasm-pack 0.15.2. The stamp in node_modules tracks both manifests, runtime, platform and npm. Delete the stamp to force a clean install. The matching wasm-bindgen CLI 0.2.100 is reused if available, otherwise installed in `.tools/` (checksum-verified release on Linux x86_64 with curl/tar/sha256sum; `cargo install --locked` elsewhere, which can take several minutes). `make start` also compiles WASM into `web/src/generated/optics` and starts Vite. Subsequent builds reuse Cargo's output. Run `npm run wasm` in `web/` after editing Rust.
+
+For native checks use `rustup component add rustfmt`, `cargo fmt --check` and `cargo test --workspace` at the root. The web verification commands below assume `make prepare` has run. Set `EDITOR_DIR` to an existing directory for screenshots, project JSON and A4 PDFs during `check:browser`.
+
+## Laboratory · solar presets
+
 
 Choose **Solar → Sun → prism**. Switch the glass to F2, turn **Beams** off and click **Inspect**. Change Lisbon time from 12:30 to 13:00 to move the spectrum, then to 00:30 to clear it. Only the Sun moves. Compare **Window only** with **Sun → mirror** to measure the 90% return. The power readout is normalized projected area, not lux.
 
@@ -22,22 +41,6 @@ Start with **White-light dispersion**. One ray travels along −X from the amber
 - **Opposing mirrors** starts with acrylic. Compare the 14 legs against perfect mirrors at the default 16-bounce limit. The controls move mirror 1; reflectivity applies to both. Source count and segment count are independent.
 
 Raise Z before tilting a mirror close to the rear wall. Rejected edits leave the last valid paths on screen with a warning. Presets are idealized, not measured. No scatter, distance falloff, nested glass or calibrated irradiance maps.
-
-## Run from a clean checkout
-
-Use a native linker (e.g. GCC), rustup, Node 24.24.0 with npm 11.21.3 and a modern ESNext/WebGL2 browser. From the repository root:
-
-```sh
-rustup toolchain install 1.88.0 --profile minimal --target wasm32-unknown-unknown
-cargo install wasm-pack --version 0.15.2 --locked
-cargo install wasm-bindgen-cli --version 0.2.100 --locked
-cargo test --workspace
-cd web
-npm ci
-npm run dev
-```
-
-Matching prebuilt CLI binaries also work. Keep wasm-bindgen CLI and crate versions identical. Do not rely on an unlocked CLI install. Both `dev` and `build` invoke [wasm-pack build](https://rustwasm.github.io/wasm-pack/book/commands/build.html) from the repository root, targeting `web/src/generated/optics`. No generated files belong in git. Rerun `npm run wasm` after Rust edits.
 
 ## Verify (from web/)
 

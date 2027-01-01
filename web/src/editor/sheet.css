@@ -1,0 +1,176 @@
+.at-sheet {
+  color-scheme: light;
+  color: #193346;
+  font:
+    12px/1.38 Arial,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  width: max-content;
+  margin: auto;
+  white-space: normal;
+}
+.at-paper {
+  box-sizing: border-box;
+  width: 209.8mm;
+  min-height: 296mm;
+  padding: 10mm 11mm;
+  margin: 16px auto;
+  background: white;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+.at-header,
+.at-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1em;
+}
+.at-header,
+.at-rule {
+  font:
+    bold 11px/1.4 Arial,
+    sans-serif;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: #116269;
+}
+.at-header {
+  border-bottom: 2px solid;
+  padding-bottom: 7px;
+}
+.at-title {
+  padding: 9px 0;
+  font-size: 15px;
+}
+.at-title b {
+  font-size: 22px;
+  line-height: 1.15;
+}
+.at-title span {
+  white-space: nowrap;
+}
+.at-rule {
+  margin: 15px 0 4px;
+  padding-top: 8px;
+  border-top: 1px solid;
+}
+.at-draw {
+  display: flex;
+  border: 1px solid #afbec7;
+}
+.at-draw svg {
+  min-width: 0;
+  height: auto;
+  font:
+    13px Arial,
+    sans-serif;
+  fill: #193346;
+}
+.at-draw svg + svg {
+  border-left: 1px solid #afbec7;
+}
+.at-face {
+  color: #ad470b;
+}
+.at-ridge {
+  color: #693fa0;
+}
+.at-paper p {
+  font: inherit;
+  color: inherit;
+  margin: 8px 0 0;
+}
+.at-paper table {
+  border-collapse: collapse;
+  width: 100%;
+  table-layout: fixed;
+  font:
+    11.5px/1.36 Arial,
+    sans-serif;
+}
+.at-paper td,
+.at-paper th {
+  border-bottom: 1px solid #afbec7;
+  padding: 6px 3px;
+  vertical-align: top;
+  text-align: left;
+}
+.at-paper th {
+  color: #345261;
+  background: #eaf1f3;
+}
+.at-paper thead {
+  display: table-header-group;
+}
+.at-paper tr,
+.at-draw,
+.at-ledger,
+.at-foot {
+  break-inside: avoid;
+}
+.at-axis {
+  font:
+    11px/1.45 "Courier New",
+    monospace;
+  white-space: nowrap;
+}
+.at-ledger {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  padding: 10px 0;
+  border-bottom: 1px solid #afbec7;
+}
+.at-foot {
+  margin-top: auto;
+  padding-top: 12px;
+  color: #603511;
+  font-size: 11.5px;
+}
+.at-foot::before {
+  content: "";
+  display: block;
+  margin-bottom: 7px;
+  border-top: 1px solid;
+}
+@page {
+  size: A4 portrait;
+  margin: 0;
+}
+@media print {
+  .at-sheet {
+    margin: 0;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .at-paper {
+    margin: 0;
+  }
+  .at-paper + .at-paper {
+    break-before: page;
+  }
+}
+/* Short builds fit both the drawings and optical ledger on one sheet. */
+.at-paper.compact {
+  font-size: 11px;
+  line-height: 1.23;
+  padding: 8mm 11mm;
+}
+.compact .at-draw svg {
+  height: 255px;
+}
+.compact .at-rule {
+  margin: 6px 0 2px;
+  padding-top: 3px;
+}
+.compact .at-ledger {
+  padding: 4px 0;
+}
+.compact p {
+  margin-top: 4px;
+}
+.compact .at-title {
+  padding: 5px 0;
+}

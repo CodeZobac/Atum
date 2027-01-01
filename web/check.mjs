@@ -1,3 +1,4 @@
+import {editor} from "./editor-check.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({
@@ -478,6 +479,7 @@ try {
     daylight.sun,
   );
   await other.close();
+  await editor(page);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

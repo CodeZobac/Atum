@@ -1,3 +1,27 @@
+# Phase 5 verification · 2027-01-01
+
+Base `6ab7812d813e9c34fec0e417b8389b87e7723d2e`. No change to the Rust engine, record layout, limits or diagnostics order. [Workshop file](oficina.json) · [Printed sheet](oficina.pdf) · [Front](front.svg) · [3D](inspection.svg) · [Mounting guide](workshop.md).
+
+## Reproduction
+
+- Linux x86_64, GNU Make 4.3, Zig 0.13 as the C driver, rustup/Rust 1.88.0, wasm-pack 0.15.2, wasm-bindgen CLI 0.2.100, Node 24.24.0, npm 11.21.3. Clean index export without target, node_modules, generated bindings or a global wasm-bindgen CLI. `make start` installed 193 web packages with `npm ci`, checked the CLI archive, compiled the module and printed the Vite URL. Both first and second launches loaded Quadro in Chromium with 1,145 impacts. Second: `Web dependencies up to date`, no reinstall and Cargo release cache hit. The Linux prebuilt CLI path was exercised, not the alternate locked Cargo install on other platforms.
+- `cargo fmt --check`, `cargo test --workspace` (30), `npm run wasm`, `npm test` (45 including the original 26), `npm run typecheck`, `npm run build`. Vite warns about a 939.01 kB JS chunk (263.44 kB gzip); WASM 95.70 kB (42.38 kB gzip).
+- `EDITOR_DIR=<existing directory> npm run check:browser -- <url>` in web. Presets: six manual and three solar. Coverage includes real WASM memory growth, view rebinds, one draw per visible instance batch, 128,000-segment maximum, two browser timezones, local slider/night, camera, canvas pick, translation, Escape, undo/redo, Z rotation, numeric editing, rejection, JSON download and reload, and A4 output. Both 2027 Lisbon clock transitions covered in unit tests. At 12:30 on 21 December the workshop yields 2,042 segments and 1,145 impacts from 200 rays; after import hit count and six face powers match exactly. A separate production check put a prism on the manual source while changing the mirror: rejected, previous energy retained. The 100 × 80 mm mirror at yaw 45° then reflected the central −Z ray to (3, 0, 0.09999994) m. Zero samples allowed a sheet; duplicate/remove restored two rows.
+- PDF review: front from +Z, side from −X. #1 at X 420.0, Y 290.0, Z 280.0 mm with +25° yaw and +X component of the front normal. #2 at X 730.0 mm, base −Z. Single mirror and workshop each fit one A4 page. Five mirrors with projected overlaps produced four pages including warnings; extracted IDs 1–5 once each in tables, text inside page bounds. The example was re-encoded with ASCII PDF streams and checked for identical rasterization.
+
+## Interaction · Chromium 141.0.7390.37 / ANGLE SwiftShader, 1280 × 800
+
+Production preview single observations, milliseconds. Playwright moves the selected mirror 20 px in two events. Gesture time runs from after mouse-down through two animation frames; release time covers mouse-up, validated state and two frames. The engine column is just the WASM trace. These timings include browser scheduling and software rendering under concurrent load; they are neither GPU benchmarks nor estimates of sustained frame rate.
+
+| Rays | Gesture | Release to updated view | Engine |
+|---:|---:|---:|---:|
+| 200 | 108 | 1943 | 1.3 |
+| 2000 | 112 | 1161 | 19.9 |
+
+Results varied widely (development: 1237/1273 ms and 249/493 ms). Do not infer better performance with more rays. The last valid projection remains during manipulation. Hardware GPU latency and actual workshop alignment remain unverified.
+
+---
+
 # Phase 4 verification · 2027-01-01
 
 Base `0d69a61723180f19433ad8ddba1a42b36c814d1f` (no intervening commits). Original 23 native + 10 web tests passed. Final clean validation: Rust 1.88.0 `cargo fmt --check`, `cargo test --workspace` (30 passed); Node 24.24.0 / npm 11.21.3 `npm ci`, `npm run wasm` (wasm-pack 0.15.2, wasm-bindgen 0.2.100), `npm test` (26 passed), `npm run typecheck`, `npm run build`. Vite warns about the 877 kB JS chunk (~242 kB gzip). WASM 95.70 kB (~42 kB gzip).

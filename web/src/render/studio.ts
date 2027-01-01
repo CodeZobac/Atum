@@ -1,3 +1,6 @@
+import { rig, type RigState } from "../editor/rig";
+import { fromLab, recordsFor } from "../editor/scene";
+import type { Piece } from "../editor/types";
 import * as T from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { load } from "../engine/load";
@@ -113,7 +116,7 @@ export type Result = {
   limits: number;
   cutoffs: number;
 };
-type Settings = typeof initial;
+type Settings = typeof initial & { pieces?: Piece[] };
 function geometry(data: T.InstancedInterleavedBuffer) {
   const g = new T.InstancedBufferGeometry();
   g.setAttribute(
@@ -288,34 +291,9 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
     resetCamera = true,
     rejected: Settings | undefined;
   const empty = new Float32Array();
+  let editor: ReturnType<typeof rig> | undefined;
   function records(p: Settings) {
-    const rad = T.MathUtils.degToRad;
-    const q = new T.Quaternion().setFromEuler(
-      new T.Euler(rad(p.rx), rad(p.ry), rad(p.rz)),
-    );
-    const records =
-      p.windowOnly || (p.grade && !p.relay)
-        ? []
-        : [1, p.x, p.y, p.z, ...q.toArray(), 1, 1, p.rho];
-    if (p.pair) records.push(2, 0, 0, 3, 0, 1, 0, 0, 1, 1, p.rho);
-    const orientation = new T.Quaternion().setFromEuler(
-      new T.Euler(rad(p.pitch), rad(p.yaw), 0),
-    );
-    return {
-      input: new Float32Array(records),
-      shape: p.grade
-        ? new Float32Array([
-            3,
-            p.px,
-            p.py,
-            p.pz,
-            ...orientation.toArray(),
-            p.side,
-            p.height,
-            p.grade,
-          ])
-        : empty,
-    };
+    return recordsFor(p.pieces ?? fromLab(p).pieces);
   }
   let active = { input: empty, shape: empty };
   function apply(next: typeof active) {
@@ -364,7 +342,10 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
       arrow.position.copy(aperture.position);
       arrow.setDirection(new T.Vector3(...sun.direction));
     }
-    if (resetCamera || !!last?.grade !== !!p.grade || p.relay !== last?.relay) {
+    if (
+      !p.pieces &&
+      (resetCamera || !!last?.grade !== !!p.grade || p.relay !== last?.relay)
+    ) {
       controls.reset();
       if (sun) {
         controls.target.set(-0.5, 0, 1.9);
@@ -381,7 +362,7 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
     }
     last = p;
 
-    prism.visible = !!p.grade;
+    prism.visible = !p.pieces && !!p.grade;
     if (p.grade) {
       prism.position.fromArray(shape, 1);
       prism.quaternion.fromArray(shape, 4).normalize();
@@ -400,7 +381,7 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
       stats[key] = engine[key]();
     const { view, count } = bind();
     for (const [i, mesh] of [frame, second].entries()) {
-      mesh.visible = input.length > i * 11;
+      mesh.visible = !p.pieces && input.length > i * 11;
       if (mesh.visible) {
         mesh.position.fromArray(input, i * 11 + 1);
         mesh.quaternion.fromArray(input, i * 11 + 4).normalize();
@@ -490,7 +471,7 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
     }
     stats.draws = stats.hitDraws = 0;
     const start = performance.now();
-    renderer.render(scene, camera);
+    renderer.render(scene, editor?.camera() ?? camera);
     stats.renderMs = performance.now() - start;
     stats.frames++;
     canvas.dataset.stats = JSON.stringify(stats);
@@ -506,13 +487,27 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      editor?.resize();
       schedule();
     }
   });
   observer.observe(canvas);
   return {
+    configure(state: RigState) {
+      editor ??= rig(scene, camera, controls, canvas, schedule);
+      editor.update(state);
+      schedule();
+    },
+    display(light: Pick<Settings, "beams" | "spots" | "radius" | "exposure">) {
+      if (last) {
+        const { beams, spots, radius, exposure } = light;
+        last = { ...last, beams, spots, radius, exposure };
+        schedule();
+      }
+    },
     change(p: Settings) {
       if (
+        !p.pieces &&
         last &&
         !resetCamera &&
         !pending &&
@@ -544,6 +539,7 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
       resetCamera = true;
     },
     dispose() {
+      editor?.dispose();
       observer.disconnect();
       controls.dispose();
       cancelAnimationFrame(raf);

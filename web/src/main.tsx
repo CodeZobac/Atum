@@ -1,3 +1,6 @@
+import { Workshop } from "./editor/Workshop";
+import { example, fromLab, type History } from "./editor/scene";
+import { validate } from "./editor/model";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { load } from "./engine/load";
@@ -73,9 +76,55 @@ function Spectrum({ result: r }: { result: Result }) {
   );
 }
 function App() {
-  const [result, report] = useState<Result | null>(null);
   const [p, set] = useState(initial),
-    [error, fail] = useState(""),
+    [editing, edit] = useState(false),
+    [history, save] = useState<History>({ past: [], now: example, future: [] });
+  const [copy, message] = useState("");
+  if (editing)
+    return (
+      <Workshop
+        start={history}
+        leave={(h) => {
+          save(h);
+          edit(false);
+        }}
+      />
+    );
+  return (
+    <Lab
+      p={p}
+      set={set}
+      open={() => edit(true)}
+      copy={copy}
+      transfer={() => {
+        try {
+          const now = fromLab(p);
+          validate(now);
+          save({ past: [...history.past, history.now], now, future: [] });
+          message("");
+          edit(true);
+        } catch (e) {
+          message(String(e));
+        }
+      }}
+    />
+  );
+}
+function Lab({
+  p,
+  set,
+  open,
+  copy,
+  transfer,
+}: {
+  p: typeof initial;
+  set: (value: typeof initial) => void;
+  open: () => void;
+  copy: string;
+  transfer: () => void;
+}) {
+  const [result, report] = useState<Result | null>(null);
+  const [error, fail] = useState(""),
     [ready, loaded] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null),
     app = useRef<ReturnType<typeof studio> | null>(null);
@@ -179,6 +228,9 @@ function App() {
       <aside className="md:h-screen overflow-y-auto bg-[#111921] border-l border-slate-700/50 px-7 py-5">
         <div className="flex justify-between items-center">
           <h2 className="text-xl">Scene</h2>
+          <button className="text-amber-200" onClick={open}>
+            Quadro
+          </button>
           <button
             onClick={() => {
               set({ ...(p.solar ? solarPresets["Window only"] : initial) });
@@ -412,6 +464,10 @@ function App() {
               {slider("rz", "Z", 180, 1)}
             </>
           )}{" "}
+          <button className="mt-4" onClick={transfer}>
+            Copiar para quadro
+          </button>
+          {copy && <p className="hint">{copy}</p>}
         </fieldset>
       </aside>
     </main>
