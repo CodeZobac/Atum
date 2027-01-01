@@ -6,7 +6,7 @@ import init, {
 import { SegmentView } from "./view";
 async function start() {
   const { memory } = await init();
-  if (contract_version() !== 3 || vector_probe() !== 5)
+  if (contract_version() !== 4 || vector_probe() !== 5)
     throw Error("Incompatible optics module");
   const e = new Engine(),
     s = new SegmentView();
@@ -41,7 +41,34 @@ async function start() {
       e.walls() !== 1
     )
       throw Error("Physical binding mismatch");
+    const hits = new SegmentView();
+    const wall = () =>
+      hits.read(
+        memory,
+        e.hit_ptr_bytes(),
+        e.hit_active_floats(),
+        e.hit_capacity(),
+      );
+    if (
+      wall().count !== 1 ||
+      wall().view[7] !== 5 ||
+      e.hit_capacity() !== e.capacity()
+    )
+      throw Error("Wall binding mismatch");
     e.set_mirrors(new Float32Array());
+    e.set_solar_mode(true);
+    const window = new Float32Array([0, 1, 0.8, 0.6]);
+    e.trace_solar(window, 0, -1, -2, 1, 16);
+    if (
+      wall().count !== 1 ||
+      wall().view[7] !== 4 ||
+      Math.abs(e.energy()[0] - (0.48 * 2) / Math.sqrt(5)) > 1e-6
+    )
+      throw Error("Solar binding mismatch");
+    e.trace_solar(window, 0, 1, -2, 1, 16);
+    if (wall().count || read().count) throw Error("Stale solar frame");
+    e.set_solar_mode(false);
+    hits.invalidate();
     e.set_prisms(new Float32Array([3, 0, 0, 2.8, 0, 0, 0, 1, 1, 1, 1]));
     e.set_direction(0, 0, 1);
     e.trace(1, 16);

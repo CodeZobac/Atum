@@ -3,6 +3,8 @@ use wasm_bindgen::prelude::*;
 mod intersection;
 mod prism;
 mod scene;
+mod sources;
+use sources::Sources;
 mod spectral;
 mod tracing;
 use scene::{Quad, Ray, Room};
@@ -11,7 +13,7 @@ const CAP: usize = 2000 * spectral::BUDGET;
 const STRIDE: usize = 10;
 #[wasm_bindgen]
 pub fn contract_version() -> u32 {
-    3
+    4
 }
 #[wasm_bindgen]
 pub fn vector_probe() -> f32 {
@@ -45,6 +47,9 @@ pub struct Engine {
     direction: Option<Vec3>,
     data: Box<[f32]>,
     active: usize,
+    hits: Box<[f32]>,
+    solar_mode: bool,
+    manual_count: usize,
 }
 #[wasm_bindgen]
 impl Engine {
@@ -61,41 +66,36 @@ impl Engine {
             stats: Default::default(),
             data: vec![0.; CAP * STRIDE].into_boxed_slice(),
             active: 0,
+            hits: vec![0.; CAP * STRIDE].into_boxed_slice(),
+            solar_mode: false,
+            manual_count: 0,
         }
     }
     pub fn set_room(&mut self, bounds: &[f32]) -> Result<(), String> {
         let room = Room::new(bounds)?;
-        if !room.contains(self.source.as_dvec3())
-            || self.mirrors.iter().flat_map(|m| &m.triangles).any(|t| {
-                ![t.a, t.a + t.u, t.a + t.v]
-                    .into_iter()
-                    .all(|p| room.contains(p))
-            })
-        {
-            return Err("Room excludes source or mirror".into());
+        if self.mirrors.iter().flat_map(|m| &m.triangles).any(|t| {
+            ![t.a, t.a + t.u, t.a + t.v]
+                .into_iter()
+                .all(|p| room.contains(p))
+        }) {
+            return Err("Room excludes mirror".into());
         }
-        if let Some(p) = &self.prism {
-            p.validate(&room, &self.mirrors, self.source.as_dvec3(), self.sources())?;
-        }
+        self.validate_edit(&room, &self.mirrors, self.prism.as_ref(), self.source)?;
         self.room = room;
         Ok(())
     }
     pub fn set_source(&mut self, x: f32, y: f32, z: f32) -> Result<(), String> {
         let p = Vec3::new(x, y, z);
-        if !self.room.contains(p.as_dvec3()) {
-            return Err("Source must be inside room".into());
+        if !p.is_finite() {
+            return Err("Expected finite source".into());
         }
-        if let Some(g) = &self.prism {
-            g.validate(&self.room, &self.mirrors, p.as_dvec3(), self.sources())?;
-        }
+        self.validate_edit(&self.room, &self.mirrors, self.prism.as_ref(), p)?;
         self.source = p;
         Ok(())
     }
     pub fn set_mirrors(&mut self, input: &[f32]) -> Result<(), String> {
         let mirrors = self.room.mirrors(input)?;
-        if let Some(p) = &self.prism {
-            p.validate(&self.room, &mirrors, self.source.as_dvec3(), self.sources())?;
-        }
+        self.validate_edit(&self.room, &mirrors, self.prism.as_ref(), self.source)?;
         self.mirrors = mirrors;
         Ok(())
     }
@@ -104,63 +104,55 @@ impl Engine {
             None
         } else {
             let p = prism::Prism::new(input)?;
-            p.validate(
-                &self.room,
-                &self.mirrors,
-                self.source.as_dvec3(),
-                self.sources(),
-            )?;
+            self.validate_edit(&self.room, &self.mirrors, Some(&p), self.source)?;
             Some(p)
         };
         Ok(())
     }
+    /// Only affects edit-time manual lattice constraints, never trace validation.
+    pub fn set_solar_mode(&mut self, enabled: bool) {
+        self.solar_mode = enabled;
+    }
     pub fn trace(&mut self, sources: f64, max_bounces: f64) -> Result<(), String> {
-        if !(0.0..=2000.).contains(&sources)
-            || sources.fract() != 0.
-            || !(0.0..=16.).contains(&max_bounces)
-            || max_bounces.fract() != 0.
-        {
-            return Err("Invalid source or bounce count".into());
-        }
-        let (n, b) = (sources as usize, max_bounces as usize);
-        if n.checked_mul(if self.prism.is_some() {
-            spectral::BUDGET
-        } else {
-            b + 1
-        })
-        .is_none_or(|k| k > CAP)
-        {
-            return Err("Capacity exceeded".into());
-        }
-        let ray = Ray {
-            origin: self.source.as_dvec3(),
-            direction: self.direction.unwrap_or(Vec3::NEG_Z).as_dvec3().normalize(),
-            rgb: [1.; 3],
-            intensity: 1.,
-        };
-        // Preflight the identical immutable scene so late geometry errors cannot partially publish.
-        let stats = if let Some(prism) = &self.prism {
-            prism.validate(&self.room, &self.mirrors, ray.origin, n)?;
-            let scene = spectral::Scene {
-                room: &self.room,
-                mirrors: &self.mirrors,
-                prism,
-                limit: b,
-                budget: spectral::BUDGET,
-            };
-            scene.run(&mut self.work, ray, n, |_, _| {})?;
-            scene.run(&mut self.work, ray, n, |i, record| {
-                self.data[i * STRIDE..(i + 1) * STRIDE].copy_from_slice(&record)
-            })?
-        } else {
-            tracing::run(&self.room, &self.mirrors, ray, n, b, |_, _| {})?;
-            tracing::run(&self.room, &self.mirrors, ray, n, b, |i, record| {
-                self.data[i * STRIDE..(i + 1) * STRIDE].copy_from_slice(&record)
-            })?
-        };
-        self.active = stats.segments * STRIDE;
-        self.stats = stats;
+        let (n, b) = counts(sources, max_bounces)?;
+        self.publish(self.manual(self.source, n), b)?;
+        self.manual_count = n;
         Ok(())
+    }
+    pub fn trace_solar(
+        &mut self,
+        window: &[f32],
+        dx: f64,
+        dy: f64,
+        dz: f64,
+        count: f64,
+        limit: f64,
+    ) -> Result<(), String> {
+        let (n, b) = counts(count, limit)?;
+        let sources = Sources::solar(
+            &self.room,
+            &self.mirrors,
+            self.prism.as_ref(),
+            window,
+            glam::DVec3::new(dx, dy, dz),
+            n,
+        )?;
+        self.publish(sources, b)
+    }
+    pub fn energy(&self) -> Vec<f64> {
+        let mut out = Vec::with_capacity(7);
+        out.push(self.stats.emitted);
+        out.extend(self.stats.faces);
+        out
+    }
+    pub fn hit_ptr_bytes(&self) -> usize {
+        self.hits.as_ptr() as usize
+    }
+    pub fn hit_active_floats(&self) -> usize {
+        self.stats.walls * STRIDE
+    }
+    pub fn hit_capacity(&self) -> usize {
+        CAP
     }
     pub fn diagnostics(&self) -> Vec<f64> {
         let l = &self.stats.light;
@@ -270,6 +262,90 @@ impl Engine {
         CAP
     }
 }
+fn counts(n: f64, b: f64) -> Result<(usize, usize), String> {
+    if !(0.0..=2000.).contains(&n)
+        || n.fract() != 0.
+        || !(0.0..=16.).contains(&b)
+        || b.fract() != 0.
+    {
+        return Err("Invalid source or bounce count".into());
+    }
+    Ok((n as usize, b as usize))
+}
+impl Engine {
+    fn manual(&self, p: Vec3, n: usize) -> Sources {
+        Sources::manual(
+            Ray {
+                origin: p.as_dvec3(),
+                direction: self.direction.unwrap_or(Vec3::NEG_Z).as_dvec3().normalize(),
+                rgb: [1.; 3],
+                intensity: 1.,
+            },
+            n,
+        )
+    }
+    fn validate_edit(
+        &self,
+        room: &Room,
+        mirrors: &[Quad],
+        prism: Option<&prism::Prism>,
+        source: Vec3,
+    ) -> Result<(), String> {
+        if let Some(g) = prism {
+            g.validate(room, mirrors)?;
+        }
+        if !self.solar_mode {
+            // As in v3, edits without glass constrain the centre, not the grid.
+            let n = if prism.is_some() {
+                self.manual_count
+            } else {
+                0
+            };
+            self.manual(source, n).validate(room, prism)?;
+        }
+        Ok(())
+    }
+    fn publish(&mut self, sources: Sources, limit: usize) -> Result<(), String> {
+        sources.validate(&self.room, self.prism.as_ref())?;
+        let (room, mirrors, prism, work) = (&self.room, &self.mirrors, &self.prism, &mut self.work);
+        let mut run = |output| {
+            if let Some(prism) = prism {
+                spectral::Scene {
+                    room,
+                    mirrors,
+                    prism,
+                    limit,
+                    budget: spectral::BUDGET,
+                }
+                .run(work, sources, output)
+            } else {
+                tracing::run(room, mirrors, sources, limit, output)
+            }
+        };
+        // Replay only after the identical, immutable trace has validated both ranges.
+        let weight = sources.weight;
+        let stats = run(tracing::Output {
+            buffers: None,
+            weight,
+        })?;
+        if stats.walls > stats.segments
+            || stats.segments > self.data.len() / STRIDE
+            || stats.walls > self.hits.len() / STRIDE
+        {
+            return Err("Capacity exceeded".into());
+        }
+        let published = run(tracing::Output {
+            buffers: Some((&mut self.data, &mut self.hits)),
+            weight,
+        })?;
+        debug_assert_eq!(stats, published);
+        self.active = stats.segments * STRIDE;
+        self.stats = stats;
+        Ok(())
+    }
+}
+#[cfg(test)]
+mod solar_tests;
 #[cfg(test)]
 mod tests {
     use super::*;

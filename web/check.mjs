@@ -10,6 +10,7 @@ const browser = await chromium.launch({
 });
 try {
   const page = await browser.newPage({
+      timezoneId: "America/New_York",
       viewport: { width: 1280, height: 800 },
     }),
     errors = [];
@@ -51,12 +52,30 @@ try {
   const initial = await stats();
   const verify = (s) => {
     assert.equal(s.views, initial.views);
-    assert.equal(s.draws, s.count ? 1 : 0);
+    assert.equal(s.hitViews, initial.views);
+    assert.equal(s.hits, s.walls);
+    assert(s.hits <= s.count);
+    assert(
+      Math.abs(
+        s.energy.slice(1).reduce((x, y) => x + y, 0) - s.diagnostics[0],
+      ) < 1e-6,
+    );
+    assert(
+      Math.abs(
+        s.diagnostics.slice(0, 7).reduce((x, y) => x + y, 0) - s.energy[0],
+      ) <
+        1e-6 * Math.max(1, s.energy[0]),
+    );
+    if (s.sun && !s.sources) assert.equal(s.draws + s.hitDraws, 0);
+    if (!s.sun || !s.grade) {
+      assert.equal(s.draws, s.count ? 1 : 0);
+      assert.equal(s.hitDraws, s.hits ? 1 : 0);
+    }
     if (s.grade) {
       assert(s.count <= s.sources * 64);
       assert(
         Math.abs(
-          s.diagnostics.slice(0, 7).reduce((a, b) => a + b, 0) - s.sources,
+          s.diagnostics.slice(0, 7).reduce((a, b) => a + b, 0) - s.energy[0],
         ) <
           1e-6 * Math.max(1, s.sources),
       );
@@ -301,6 +320,164 @@ try {
       );
     }
   }
+  const shot = async (name) => {
+    if (process.env.SOLAR_SHOTS)
+      await page.screenshot({ path: `${process.env.SOLAR_SHOTS}/${name}.png` });
+  };
+  const fill = (id, value) =>
+    change(() => page.locator("#" + id).fill(String(value)));
+  const display = async (action) => {
+    const old = await stats();
+    await action();
+    await page.waitForFunction(
+      (f) =>
+        JSON.parse(document.querySelector("canvas").dataset.stats).frames > f,
+      old.frames,
+    );
+    const s = await stats();
+    assert.equal(s.calculations, old.calculations);
+    return s;
+  };
+  const toggle = (id) => display(() => page.locator("#" + id).click());
+  const bench = async (label, id, a, b) => {
+    if (!process.argv.includes("--solar-bench")) return;
+    for (const [beams, spots] of [
+      [true, false],
+      [false, true],
+      [true, true],
+    ]) {
+      for (const [k, on] of [
+        ["beams", beams],
+        ["spots", spots],
+      ])
+        if (
+          (await page.locator("#" + k).getAttribute("aria-pressed")) !==
+          String(on)
+        )
+          await toggle(k);
+      const result = await page.evaluate(
+        async ({ id, a, b }) => {
+          const read = () =>
+              JSON.parse(document.querySelector("canvas").dataset.stats),
+            tick = () => new Promise((r) => requestAnimationFrame(r));
+          const el = document.getElementById(id),
+            set = Object.getOwnPropertyDescriptor(
+              HTMLInputElement.prototype,
+              "value",
+            ).set;
+          const start = read(),
+            t0 = await tick();
+          let t = t0,
+            i = 0;
+          do {
+            const prev = read();
+            set.call(el, String(i++ % 2 ? a : b));
+            el.dispatchEvent(new Event("input", { bubbles: true }));
+            do {
+              t = await tick();
+              if (document.querySelector("[role=alert]"))
+                throw Error("benchmark edit rejected");
+            } while (read().calculations === prev.calculations);
+          } while (i < 6 || i % 2 || t - t0 < 2200);
+          const s = read();
+          return {
+            i,
+            trace: (s.totalTraceMs - start.totalTraceMs) / i,
+            frame: (t - t0) / i,
+            legs: s.count,
+            hits: s.hits,
+            draws: s.draws,
+            hitDraws: s.hitDraws,
+            memory: s.memoryBytes,
+            absorbed: s.diagnostics[2] / s.energy[0],
+            omitted:
+              s.diagnostics.slice(3, 7).reduce((a, b) => a + b, 0) /
+              s.energy[0],
+          };
+        },
+        { id, a, b },
+      );
+      assert.equal(result.draws, Number(beams));
+      assert.equal(result.hitDraws, Number(spots && result.hits > 0));
+      console.log("BENCH", label, JSON.stringify(result));
+    }
+  };
+  const daylight = await preset("Solar");
+  assert.equal(daylight.hits, 200);
+  assert.equal(daylight.sun.instant, "2027-12-21T12:30:00.000Z");
+  await shot("day");
+  await bench("window", "wx", 0, 0.01);
+  for (const n of [0, 1, 200, 2000, 0]) {
+    const s = await fill("count", n);
+    assert.equal(s.hits, n);
+    assert.equal(s.sun.state, n ? "Daylight" : "Zero samples");
+  }
+  await preset("Window only");
+  const night = await fill("time", "00:30");
+  assert.equal(night.sun.state, "Night");
+  assert.equal(night.hits + night.count, 0);
+  assert.equal((await fill("time", "12:30")).hits, 200);
+  assert.equal((await preset("+180°")).sun.state, "Sun behind window");
+  await preset("Window only");
+  await page.locator("#wx").fill("2.99");
+  await page.locator("[role=alert]").waitFor();
+  assert.deepEqual((await stats()).energy, daylight.energy);
+  await toggle("spots");
+  await toggle("spots");
+  const m = await preset("Sun → mirror");
+  assert(Math.abs(m.energy[6] / m.energy[0] - 0.9) < 1e-6);
+  const k = await preset("Sun → prism");
+  assert.equal(k.diagnostics[7], 1400);
+  const f2 = await change(() => page.locator("#grade").selectOption("2"));
+  assert(
+    f2.diagnostics[13] - f2.diagnostics[25] >
+      k.diagnostics[13] - k.diagnostics[25],
+  );
+  assert.equal((await toggle("beams")).draws, 0);
+  assert.equal((await stats()).hitDraws, 1);
+  await display(() => page.getByRole("button", { name: "Inspect" }).click());
+  await shot("spectrum");
+  const wallImage = () =>
+    page.screenshot({ clip: { x: 10, y: 180, width: 940, height: 430 } });
+  const lit = await wallImage();
+  assert.equal((await toggle("spots")).hitDraws, 0);
+  const dark = await wallImage();
+  assert(!lit.equals(dark));
+  await toggle("spots");
+  await display(() => page.locator("#radius").fill("0.026"));
+  await display(() => page.locator("#radius").fill("0.025"));
+  const moved = await fill("time", "13:00");
+  assert.notDeepEqual(moved.energy, f2.energy);
+  console.log("MOVED", moved.sun, moved.energy, moved.diagnostics.slice(0, 13));
+  await shot("later");
+  await fill("time", "00:30");
+  assert.equal((await stats()).hitDraws, 0);
+  assert((await wallImage()).equals(dark));
+  await shot("night");
+  await preset("Reset");
+  await preset("Sun → prism");
+  await setCount(2000);
+  await bench("solar-glass", "yaw", -128, -127);
+  await preset("Manual");
+  await preset("Internal reflection");
+  await setCount(2000);
+  await bench("stress", "yaw", -65, -66);
+  await preset("Solar");
+  await preset("Manual");
+  const other = await browser.newPage({ timezoneId: "Asia/Tokyo" });
+  await other.goto(page.url());
+  await other.getByRole("button", { name: "Solar" }).click();
+  await other.waitForFunction(
+    () =>
+      JSON.parse(document.querySelector("canvas").dataset.stats || "{}").sun,
+  );
+  assert.deepEqual(
+    await other
+      .locator("canvas")
+      .evaluate((c) => JSON.parse(c.dataset.stats).sun),
+    daylight.sun,
+  );
+  await other.close();
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

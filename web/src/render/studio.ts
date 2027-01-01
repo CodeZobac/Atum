@@ -2,8 +2,21 @@ import * as T from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { load } from "../engine/load";
 import { SegmentView, stride } from "../engine/view";
+import { lisbon, solar } from "../engine/solar";
+import { projections } from "./projections";
 const bounds = new Float32Array([-3, -2, -0.1, 3, 2, 4]);
 const mirror = {
+  ...lisbon,
+  solar: false,
+  windowOnly: false,
+  wx: 0,
+  wy: 1,
+  width: 0.8,
+  apertureHeight: 0.6,
+  pitch: 0,
+  beams: true,
+  spots: true,
+  radius: 0.08,
   grade: 0,
   px: 0,
   py: 0,
@@ -55,7 +68,40 @@ export const presets = {
   "Clear miss": { ...mirror, x: 1, z: 0, ry: 0 },
   "Opposing mirrors": { ...mirror, pair: 1, z: 0, ry: 0, rho: 0.8 },
 };
+const windowScene = {
+  ...mirror,
+  solar: true,
+  windowOnly: true,
+  count: 200,
+  ry: 0,
+  z: 2,
+  y: -0.058,
+  exposure: 0.65,
+};
+// Fixed 52° setup: -90° about Y then -h about X, never recomputed on time edits.
+export const solarPresets = {
+  "Window only": windowScene,
+  "Sun → mirror": { ...windowScene, windowOnly: false },
+  "Sun → prism": {
+    ...windowScene,
+    windowOnly: false,
+    grade: 1,
+    yaw: -128,
+    pitch: -27.8646813566,
+    wx: 1.15,
+    px: 0.92252088964,
+    py: -0.01783642931,
+    pz: 2.07477268151,
+    width: 0.018,
+    apertureHeight: 0.12,
+    radius: 0.025,
+    exposure: 9,
+  },
+};
 export type Result = {
+  sun: ReturnType<typeof solar> | null;
+  energy: number[];
+  hits: number;
   diagnostics: number[];
   grade: number;
   sources: number;
@@ -152,7 +198,30 @@ export function studio(
       opacity: 0.64,
     }),
   );
-  scene.add(room, grid, frame, second, emitter, prism);
+  const projection = projections(bounds),
+    aperture = new T.LineSegments(
+      rim.geometry,
+      new T.LineBasicMaterial({ color: 0xffcd82 }),
+    ),
+    arrow = new T.ArrowHelper(
+      new T.Vector3(0, 0, -1),
+      new T.Vector3(),
+      0.5,
+      0xffcd82,
+    );
+  aperture.visible = arrow.visible = false;
+  scene.add(
+    room,
+    grid,
+    frame,
+    second,
+    emitter,
+    prism,
+    projection.shell,
+    projection.spots,
+    aperture,
+    arrow,
+  );
   const material = new T.ShaderMaterial({
     transparent: true,
     blending: T.AdditiveBlending,
@@ -175,6 +244,12 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
   engine.set_room(bounds);
   engine.set_source(...emitter.position.toArray());
   const stats = {
+    sun: null as Result["sun"],
+    energy: [] as number[],
+    hits: 0,
+    hitViews: 0,
+    hitDraws: 0,
+    renderMs: 0,
     diagnostics: [] as number[],
     grade: 0,
     memoryBytes: 0,
@@ -201,11 +276,17 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
   beams.onAfterRender = () => {
     stats.draws = renderer.info.render.calls - before;
   };
+  projection.spots.onBeforeRender = () => {
+    before = renderer.info.render.calls;
+  };
+  projection.spots.onAfterRender = () => {
+    stats.hitDraws = renderer.info.render.calls - before;
+  };
   let pending: Settings | undefined,
     raf = 0;
   let last: Settings | undefined,
     resetCamera = true,
-    rejected = false;
+    rejected: Settings | undefined;
   const empty = new Float32Array();
   function records(p: Settings) {
     const rad = T.MathUtils.degToRad;
@@ -213,11 +294,13 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
       new T.Euler(rad(p.rx), rad(p.ry), rad(p.rz)),
     );
     const records =
-      p.grade && !p.relay
+      p.windowOnly || (p.grade && !p.relay)
         ? []
         : [1, p.x, p.y, p.z, ...q.toArray(), 1, 1, p.rho];
     if (p.pair) records.push(2, 0, 0, 3, 0, 1, 0, 0, 1, 1, p.rho);
-    const half = rad(p.yaw) / 2;
+    const orientation = new T.Quaternion().setFromEuler(
+      new T.Euler(rad(p.pitch), rad(p.yaw), 0),
+    );
     return {
       input: new Float32Array(records),
       shape: p.grade
@@ -226,10 +309,7 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
             p.px,
             p.py,
             p.pz,
-            0,
-            Math.sin(half),
-            0,
-            Math.cos(half),
+            ...orientation.toArray(),
             p.side,
             p.height,
             p.grade,
@@ -257,17 +337,40 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
   function update(p: Settings) {
     const next = records(p),
       { input, shape } = next;
-    engine.set_direction(p.dx, p.dy, p.dz);
+    const sun = p.solar ? solar(p, p.count) : null;
+    engine.set_solar_mode(p.solar);
+    if (!sun) engine.set_direction(p.dx, p.dy, p.dz);
     apply(next);
     const start = performance.now();
-    engine.trace(p.count, p.limit);
+    if (sun)
+      engine.trace_solar(
+        new Float32Array([p.wx, p.wy, p.width, p.apertureHeight]),
+        ...sun.direction,
+        sun.state === "Daylight" ? p.count : 0,
+        p.limit,
+      );
+    else engine.trace(p.count, p.limit);
     const elapsed = performance.now() - start;
     stats.diagnostics = Array.from(engine.diagnostics());
+    stats.energy = Array.from(engine.energy());
+    stats.sun = sun;
     stats.grade = p.grade;
-    stats.memoryBytes = module.memory.buffer.byteLength;
+    emitter.visible = !sun;
+    aperture.visible = !!sun;
+    arrow.visible = sun?.state === "Daylight" && p.beams;
+    if (sun) {
+      aperture.position.set(p.wx, p.wy, 4);
+      aperture.scale.set(p.width, p.apertureHeight, 1);
+      arrow.position.copy(aperture.position);
+      arrow.setDirection(new T.Vector3(...sun.direction));
+    }
     if (resetCamera || !!last?.grade !== !!p.grade || p.relay !== last?.relay) {
       controls.reset();
-      if (p.grade) {
+      if (sun) {
+        controls.target.set(-0.5, 0, 1.9);
+        camera.position.set(2.7, 1.6, 1.9 + Math.max(7, 8 / camera.aspect));
+        controls.update();
+      } else if (p.grade) {
         const x = p.relay ? 1.25 : -1.25,
           z = p.relay ? 1.65 : 2.72;
         controls.target.set(x, 0, z);
@@ -277,7 +380,7 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
       resetCamera = false;
     }
     last = p;
-    material.uniforms.exposure.value = p.exposure;
+
     prism.visible = !!p.grade;
     if (p.grade) {
       prism.position.fromArray(shape, 1);
@@ -305,11 +408,11 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
       }
     }
     stats.intensities =
-      !p.grade && p.count === 1
+      !p.grade && p.count === 1 && count > 0
         ? Array.from({ length: count }, (_, i) => view[i * stride + 9])
         : [];
     stats.endpoint =
-      !p.grade && p.count === 1
+      !p.grade && p.count === 1 && count > 0
         ? Array.from(
             view.subarray((count - 1) * stride + 3, (count - 1) * stride + 6),
           )
@@ -328,6 +431,14 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
       engine.active_floats(),
       engine.capacity(),
     );
+    const hitPtr = engine.hit_ptr_bytes();
+    if (
+      hitPtr < view.byteOffset + view.byteLength &&
+      hitPtr + engine.hit_capacity() * stride * 4 > view.byteOffset
+    )
+      throw Error("Overlapping optics buffers");
+    Object.assign(stats, projection.bind(module.memory, engine));
+    stats.memoryBytes = module.memory.buffer.byteLength;
     if (!data || data.array !== view) {
       beams.geometry.dispose();
       data = new T.InstancedInterleavedBuffer(view, stride).setUsage(
@@ -349,11 +460,12 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
     if (pending) {
       try {
         update(pending);
-        rejected = false;
+        rejected = undefined;
       } catch (e) {
-        rejected = true;
+        rejected = pending;
         // Setters are atomic individually; restore all prior inputs on a failed composite edit.
         if (last) {
+          engine.set_solar_mode(last.solar);
           apply(records(last));
           engine.set_direction(last.dx, last.dy, last.dz);
           bind();
@@ -363,8 +475,23 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
       }
       pending = undefined;
     }
-    stats.draws = 0;
+    if (data && data.array.buffer !== module.memory.buffer) {
+      bind();
+      stats.views = cache.revisions;
+    }
+    if (last) {
+      beams.visible = last.beams && stats.count > 0;
+      projection.spots.visible = last.spots && stats.hits > 0;
+      arrow.visible = last.beams && stats.sun?.state === "Daylight";
+      material.uniforms.exposure.value = last.exposure;
+      const u = projection.spots.material.uniforms;
+      u.radius.value = last.radius;
+      u.exposure.value = last.exposure;
+    }
+    stats.draws = stats.hitDraws = 0;
+    const start = performance.now();
     renderer.render(scene, camera);
+    stats.renderMs = performance.now() - start;
     stats.frames++;
     canvas.dataset.stats = JSON.stringify(stats);
   }
@@ -389,14 +516,28 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
         last &&
         !resetCamera &&
         !pending &&
-        !rejected &&
         (Object.keys(p) as (keyof Settings)[]).every(
-          (k) => k === "exposure" || p[k] === last![k],
+          (k) =>
+            ["exposure", "beams", "spots", "radius"].includes(k) ||
+            p[k] === (rejected ?? last!)[k],
         )
       ) {
-        material.uniforms.exposure.value = p.exposure;
-        last = p;
+        const { exposure, beams, spots, radius } = p;
+        last = { ...last, exposure, beams, spots, radius };
       } else pending = p;
+      schedule();
+    },
+    focus() {
+      const mirror = last && !last.grade && !last.windowOnly;
+      const x = last?.grade ? -1.3 : 0;
+      controls.target.set(x, mirror ? -1.12 : -1.16, mirror ? 4 : -0.1);
+      camera.position.set(
+        x,
+        controls.target.y,
+        controls.target.z +
+          (mirror ? -1 : 1) * Math.max(1.3, 2.5 / camera.aspect),
+      );
+      controls.update();
       schedule();
     },
     reset() {
@@ -418,6 +559,9 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
       frame.material.dispose();
       beams.geometry.dispose();
       material.dispose();
+      projection.dispose();
+      aperture.material.dispose();
+      arrow.dispose();
       renderer.dispose();
       scene.clear();
       beams.geometry = new T.InstancedBufferGeometry();

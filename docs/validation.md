@@ -1,3 +1,32 @@
+# Phase 4 verification · 2027-01-01
+
+Base `0d69a61723180f19433ad8ddba1a42b36c814d1f` (no intervening commits). Original 23 native + 10 web tests passed. Final clean validation: Rust 1.88.0 `cargo fmt --check`, `cargo test --workspace` (30 passed); Node 24.24.0 / npm 11.21.3 `npm ci`, `npm run wasm` (wasm-pack 0.15.2, wasm-bindgen 0.2.100), `npm test` (26 passed), `npm run typecheck`, `npm run build`. Vite warns about the 877 kB JS chunk (~242 kB gzip). WASM 95.70 kB (~42 kB gzip).
+
+[Window daylight](day.svg) · [F2 at 12:30](solar-spectrum.svg) · [F2 at 13:00](later.svg) · [Reference angles and fixture](solar.md)
+
+- Native: 30° centre hit (0,−1.36714,−0.1) at 0.41569 projected area, 60° floor Z≈2.26795, all six faces, deterministic 7-cell split, invariant total through 2,000, single corner record, mirror return and backside, depth/threshold/edge/budget accounting. All 14 scalar primary comparisons passed. Measured centre-ray red–violet spans 116.1 mm H-K9L and 471.2 mm F2. The absolute per-face f32 sum tolerance is 10⁻⁶ × max(1, emitted); f64 balance is checked independently before publication.
+- `npm run check:browser -- http://localhost:5173` and `SOLAR_SHOTS=/tmp/finalshots npm run check:browser -- http://localhost:4173 --solar-bench` passed. All six manual presets and three solar scenes, sample sweep 0/1/200/2,000/0, invalid edit rollback, real memory growth, night and bearing reversal, browser zones America/New_York and Asia/Tokyo. Orbit, resize, inspection, visibility, exposure and radius do not retrace. With beams off the wall crop differs when projections are hidden; the same crop at night matches the unlit image byte for byte. At 13:00 the fixed F2 setup changes from 10,000 to 10,624 legs, including 624 TIR events. The screen positions are not adjusted.
+
+## Production preview · software WebGL
+
+Chromium 141.0.7390.37, ANGLE Vulkan SwiftShader, Linux x86-64, 1280×800 CSS viewport. After the one-page growth test, WASM memory 11,599,872 bytes (11,534,336 before); both view revisions advanced. See [allocation breakdown](contract.md). Each row alternates window X 0/0.01 m or yaw −128/−127° (H-K9L solar) or −65/−66° (manual internal reflection), returning to the reference. Means over at least six updates and 2.2 s, not a sustained hardware FPS estimate. Trace is the synchronous engine call including preflight/replay. Frame is elapsed rAF time per applied edit, including rendering and scheduling. Counts and losses are for the final reference frame; draws are beam + hit batches only.
+
+|Scene / visible|Edits|Trace ms|Frame ms|Legs|Hits|Draws|Absorbed|Omitted|
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+|window / beams|54|0.104|42.59|200|200|1+0|0.00000%|0.00000%|
+|window / spots|46|0.080|48.55|200|200|0+1|0.00000%|0.00000%|
+|window / both|42|0.074|53.57|200|200|1+1|0.00000%|0.00000%|
+|solar-glass / beams|14|57.914|342.84|100,000|56,000|1+0|0.00000%|0.01016%|
+|solar-glass / spots|6|58.750|2663.77|100,000|56,000|0+1|0.00000%|0.01016%|
+|solar-glass / both|6|61.367|2130.45|100,000|56,000|1+1|0.00000%|0.01016%|
+|stress / beams|6|77.850|3035.98|128,000|46,000|1+0|0.00000%|0.12449%|
+|stress / spots|6|79.950|1041.63|128,000|46,000|0+1|0.00000%|0.12449%|
+|stress / both|6|76.600|4213.72|128,000|46,000|1+1|0.00000%|0.12449%|
+
+The 2,000-source scenes are slow on software rendering. No samples were silently reduced. Physical GPU performance is unverified. No deployment.
+
+---
+
 # Phase 3 verification · 2027-01-01
 
 Base `9c73d0200c70c6c9203f45111892a615c0f8579c` (Phase 2 merge). Rust 1.88.0, wasm-pack 0.13.1, wasm-bindgen 0.2.100, Node 24.24.0, npm 11.21.3. No deployment.

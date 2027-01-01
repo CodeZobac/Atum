@@ -186,17 +186,23 @@ fn tir_and_budget() {
     let s = scene
         .run(
             &mut e.work,
-            Ray {
-                origin: e.source.as_dvec3(),
-                direction: -V::X,
-                rgb: [1.; 3],
-                intensity: 1.,
+            Sources::manual(
+                Ray {
+                    origin: e.source.as_dvec3(),
+                    direction: -V::X,
+                    rgb: [1.; 3],
+                    intensity: 1.,
+                },
+                2,
+            ),
+            tracing::Output {
+                buffers: None,
+                weight: 1.,
             },
-            2,
-            |_, _| {},
         )
         .unwrap();
     assert_eq!(s.light.dropped, 28);
+    assert_eq!(s.walls, 0);
     close(s.light.budget, 2., 1e-12);
     e.trace(1., 1.).unwrap();
     assert!(e.stats.light.depth > 0.9);
@@ -250,7 +256,9 @@ fn reject_edits_and_remove() {
     e.set_prisms(&[]).unwrap();
     e.trace(1., 16.).unwrap();
     assert_eq!(e.segments(), 1);
-    assert_eq!(e.stats.light, Default::default())
+    assert_eq!(e.stats.light.wall, 1.);
+    assert_eq!(e.stats.light.entries, 0);
+    assert_eq!(e.stats.light.bands, [[0.; 2]; 7]);
 }
 #[test]
 fn reentry_keeps_band_and_real_budget_is_bounded() {
@@ -269,6 +277,7 @@ fn reentry_keeps_band_and_real_budget_is_bounded() {
     e.trace(2000., 16.).unwrap();
     assert_eq!(e.segments(), 128000);
     assert_eq!(e.active_floats(), 1280000);
+    super::solar_tests::check(&e);
     close(e.stats.light.total(), 2000., 1e-6);
     assert_eq!(ptr, e.ptr_bytes());
 }
@@ -317,6 +326,7 @@ fn cap_crossing_and_ambiguous_edge() {
     e.trace(1., 16.).unwrap();
     assert_eq!(e.stats.light.edges, 1);
     assert_eq!(e.stats.light.edge, 1.);
+    assert_eq!(e.hit_active_floats(), 0);
     assert_eq!(e.segments(), 1);
     e.set_prisms(&[]).unwrap();
     e.set_source(0., 0., 2.).unwrap();
@@ -326,4 +336,57 @@ fn cap_crossing_and_ambiguous_edge() {
     .unwrap();
     e.trace(2000., 16.).unwrap();
     assert_eq!(e.segments(), 34000);
+}
+
+#[test]
+fn lisbon_primary_wall_intercepts() {
+    // Scalar construction in the sun/left plane, independent of mesh intersections.
+    let h = 27.8646813566_f64.to_radians();
+    let incident = 52_f64.to_radians();
+    let apex = 60_f64.to_radians();
+    let mut spreads = vec![];
+    let mut e = Engine::new();
+    e.set_solar_mode(true);
+    for m in [1, 2] {
+        e.set_prisms(&[
+            3.,
+            0.92252089,
+            -0.01783643,
+            2.07477268,
+            -0.10554922,
+            -0.87235218,
+            0.21640797,
+            0.42547459,
+            1.,
+            1.,
+            m as f32,
+        ])
+        .unwrap();
+        e.trace_solar(&[1.15, 1., 0.018, 0.12], 0., -h.sin(), -h.cos(), 1., 16.)
+            .unwrap();
+        let d = e.diagnostics();
+        let hits = &e.hits[..e.hit_active_floats()];
+        for (i, nm) in NM.into_iter().enumerate() {
+            let n = index(m, nm.into());
+            let r = (incident.sin() / n).asin();
+            let theta = incident - r;
+            let deviation = incident + (n * (apex - r).sin()).asin() - apex;
+            let leg = 1.5 / 12f64.sqrt() / (apex - r).cos();
+            let remaining = 4.1 / h.cos() - 2. - leg * theta.cos();
+            let x = 1.15 - leg * theta.sin() - remaining * deviation.tan();
+            let hit = hits
+                .chunks_exact(10)
+                .filter(|p| p[8] == nm as f32)
+                .max_by(|a, b| a[6].total_cmp(&b[6]))
+                .unwrap();
+            assert_eq!(hit[7], 4.);
+            close(hit[0] as f64, x, 0.001);
+            close(hit[1] as f64, 1. - 4.1 * h.tan(), 0.001);
+            close(hit[2] as f64, -0.1, 0.001);
+            close(d[13 + i * 2], deviation.to_degrees(), 0.01);
+            close(d[14 + i * 2], hit[6] as f64, 1e-9);
+        }
+        spreads.push(d[13] - d[25]);
+    }
+    assert!(spreads[1] > spreads[0]);
 }

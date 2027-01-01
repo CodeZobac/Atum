@@ -1,7 +1,6 @@
 use crate::{
     intersection::{nearest, Hit},
     scene::*,
-    tracing::offset,
 };
 use glam::{DQuat, DVec3 as V};
 const EPS: f64 = 1e-5;
@@ -121,13 +120,7 @@ impl Prism {
                     .any(|p| separated((self.points[i] - self.points[j]).cross(p - rect[0])))
             })
     }
-    pub fn validate(
-        &self,
-        room: &Room,
-        mirrors: &[Quad],
-        source: V,
-        count: usize,
-    ) -> Result<(), String> {
+    pub fn validate(&self, room: &Room, mirrors: &[Quad]) -> Result<(), String> {
         if self
             .points
             .iter()
@@ -138,13 +131,10 @@ impl Prism {
         if mirrors.iter().any(|m| m.id == self.id || !self.clear(m)) {
             return Err("Mirror overlaps prism or shares ID".into());
         }
-        for i in 0..count.max(1) {
-            let p = source + offset(i, count.max(1));
-            if !room.contains(p) || !self.distances(p).iter().any(|d| *d > EPS) {
-                return Err("Source outside room or touching glass".into());
-            }
-        }
         Ok(())
+    }
+    pub fn outside(&self, p: V) -> bool {
+        self.distances(p).iter().any(|d| *d > EPS)
     }
     pub fn hit(&self, ray: Ray, room: &Room, mirrors: &[Quad]) -> Option<Hit> {
         let mut best = nearest(ray, room, mirrors);
