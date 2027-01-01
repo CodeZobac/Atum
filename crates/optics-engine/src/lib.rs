@@ -1,10 +1,15 @@
 use glam::{Quat, Vec3};
 use wasm_bindgen::prelude::*;
-const CAP: usize = 4096;
+mod intersection;
+mod scene;
+mod tracing;
+use scene::{Quad, Ray, Room};
+const LEGACY: usize = 4096;
+const CAP: usize = 2000 * 17;
 const STRIDE: usize = 10;
 #[wasm_bindgen]
 pub fn contract_version() -> u32 {
-    1
+    2
 }
 #[wasm_bindgen]
 pub fn vector_probe() -> f32 {
@@ -28,8 +33,12 @@ fn scaled<const N: usize>(mut v: [f32; N]) -> Result<[f32; N], String> {
 }
 #[wasm_bindgen]
 pub struct Engine {
+    room: Room,
+    mirrors: Vec<Quad>,
+    source: Vec3,
+    stats: tracing::Stats,
     objects: Vec<Object>,
-    direction: Vec3,
+    direction: Option<Vec3>,
     data: Box<[f32]>,
     active: usize,
 }
@@ -39,10 +48,88 @@ impl Engine {
     pub fn new() -> Engine {
         Engine {
             objects: vec![],
-            direction: Vec3::Z,
+            direction: None,
+            room: Room::new(&[-3., -2., -0.1, 3., 2., 4.]).unwrap(),
+            source: Vec3::Z * 2.,
+            mirrors: vec![],
+            stats: Default::default(),
             data: vec![0.; CAP * STRIDE].into_boxed_slice(),
             active: 0,
         }
+    }
+    pub fn set_room(&mut self, bounds: &[f32]) -> Result<(), String> {
+        let room = Room::new(bounds)?;
+        if !room.contains(self.source.as_dvec3())
+            || self.mirrors.iter().flat_map(|m| &m.triangles).any(|t| {
+                ![t.a, t.a + t.u, t.a + t.v]
+                    .into_iter()
+                    .all(|p| room.contains(p))
+            })
+        {
+            return Err("Room excludes source or mirror".into());
+        }
+        self.room = room;
+        Ok(())
+    }
+    pub fn set_source(&mut self, x: f32, y: f32, z: f32) -> Result<(), String> {
+        let p = Vec3::new(x, y, z);
+        if !self.room.contains(p.as_dvec3()) {
+            return Err("Source must be inside room".into());
+        }
+        self.source = p;
+        Ok(())
+    }
+    pub fn set_mirrors(&mut self, input: &[f32]) -> Result<(), String> {
+        self.mirrors = self.room.mirrors(input)?;
+        Ok(())
+    }
+    pub fn trace(&mut self, sources: f64, max_bounces: f64) -> Result<(), String> {
+        if !(0.0..=2000.).contains(&sources)
+            || sources.fract() != 0.
+            || !(0.0..=16.).contains(&max_bounces)
+            || max_bounces.fract() != 0.
+        {
+            return Err("Invalid source or bounce count".into());
+        }
+        let (n, b) = (sources as usize, max_bounces as usize);
+        if n.checked_mul(b + 1).is_none_or(|k| k > CAP) {
+            return Err("Capacity exceeded".into());
+        }
+        let ray = Ray {
+            origin: self.source.as_dvec3(),
+            direction: self.direction.unwrap_or(Vec3::NEG_Z).as_dvec3().normalize(),
+            rgb: [1.; 3],
+            intensity: 1.,
+        };
+        // Preflight the identical immutable scene so late geometry errors cannot partially publish.
+        tracing::run(&self.room, &self.mirrors, ray, n, b, |_, _| {})?;
+        let stats = tracing::run(&self.room, &self.mirrors, ray, n, b, |i, record| {
+            self.data[i * STRIDE..(i + 1) * STRIDE].copy_from_slice(&record)
+        })?;
+        self.active = stats.segments * STRIDE;
+        self.stats = stats;
+        Ok(())
+    }
+    pub fn sources(&self) -> usize {
+        self.stats.sources
+    }
+    pub fn segments(&self) -> usize {
+        self.stats.segments
+    }
+    pub fn reflections(&self) -> usize {
+        self.stats.reflections
+    }
+    pub fn walls(&self) -> usize {
+        self.stats.walls
+    }
+    pub fn backs(&self) -> usize {
+        self.stats.backs
+    }
+    pub fn cutoffs(&self) -> usize {
+        self.stats.cutoffs
+    }
+    pub fn limits(&self) -> usize {
+        self.stats.limits
     }
     pub fn set_objects(&mut self, input: &[f32]) -> Result<(), String> {
         if input.len() % 8 != 0 || input.iter().any(|x| !x.is_finite()) {
@@ -65,11 +152,11 @@ impl Engine {
         Ok(())
     }
     pub fn set_direction(&mut self, x: f32, y: f32, z: f32) -> Result<(), String> {
-        self.direction = Vec3::from_array(scaled([x, y, z])?).normalize();
+        self.direction = Some(Vec3::from_array(scaled([x, y, z])?).normalize());
         Ok(())
     }
     pub fn generate(&mut self, count: f64) -> Result<(), String> {
-        if !(0.0..=CAP as f64).contains(&count) || count.fract() != 0. {
+        if !(0.0..=LEGACY as f64).contains(&count) || count.fract() != 0. {
             return Err("Invalid segment count".into());
         }
         let count = count as usize;
@@ -89,13 +176,14 @@ impl Engine {
             };
             for j in 0..total {
                 let a = o.origin + o.rotation * Vec3::new(coord(j % side), coord(j / side), 0.);
-                let b = a + self.direction * 2.;
+                let b = a + self.direction.unwrap_or(Vec3::Z) * 2.;
                 let [r, g, blue] = o.rgb;
                 let k = (i + j * n) * STRIDE;
                 self.data[k..k + STRIDE]
                     .copy_from_slice(&[a.x, a.y, a.z, b.x, b.y, b.z, r, g, blue, 0.5]);
             }
         }
+        self.stats = Default::default();
         self.active = count * STRIDE;
         Ok(())
     }
@@ -137,7 +225,7 @@ mod tests {
         let old = e.data.clone();
         for n in [4097., -1., 0.5, f64::NAN] {
             assert!(e.generate(n).is_err());
-            assert_eq!(e.active, CAP * 10);
+            assert_eq!(e.active, LEGACY * 10);
             assert_eq!(old, e.data);
         }
     }
@@ -157,3 +245,6 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod fixtures;

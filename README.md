@@ -1,6 +1,12 @@
-# Atum · Phase 1
+# Atum · Phase 2
 
-Interactive synthetic beam viewer. Move or rotate the square, change the propagation vector, switch test types, and sweep from 0 to 2,000 parallel segments. Drag to orbit, scroll to zoom. Reset restores the camera and controls. A zero vector hides the beams with a validation message until corrected. No physical optics are simulated.
+Tilt a finite mirror and follow a beam from the amber source to the absorbing room boundary. Drag to orbit, scroll to zoom, or reset the camera and controls. The source is a world-space test fixture, not a solar model.
+
+- **Single mirror** starts at +45° about Y, Z = 0.5 m. The ray turns toward +X. Try 0° to see why overlapping additive lines are a poor brightness meter: read the intensity sequence instead.
+- **Clear miss** moves the mirror sideways; the source stays put. The ray reaches the rear wall at Z = −0.1 m.
+- **Opposing mirrors** starts with acrylic. Compare the 14 legs against perfect mirrors at the default 16-bounce limit. The controls move mirror 1; reflectivity applies to both. Source count and segment count are independent.
+
+Raise Z before tilting a mirror close to the rear wall. Invalid placements or a zero direction hide the paths until corrected. Presets are idealized, not measured. No scatter, distance falloff, prisms or projection maps.
 
 ## Run from a clean checkout
 
@@ -36,6 +42,6 @@ npm run check:browser -- http://localhost:5173
 SHOT=/tmp/atum.png npm run check:browser -- http://localhost:4173 --bench
 ```
 
-Set `CHROMIUM` to use an installed executable instead. The check uses software WebGL for reproducibility. The canvas `data-stats` attribute reports calculations, beam-only draw calls, view bindings, active instances and rendered frames. React holds settings only. Input changes coalesce on the next animation frame; camera and resize events request redraw without generation.
+Set `CHROMIUM` to use an installed executable instead. The check uses software WebGL for reproducibility. The canvas `data-stats` attribute reports calculations, beam-only draw calls, view bindings, active instances and rendered frames. React holds settings and a compact diagnostic summary, not paths. Input changes coalesce on the next animation frame; camera and resize events request redraw without retracing.
 
 [Memory contract](docs/contract.md) · [Validation and limitations](docs/validation.md) · [Captured preview (open locally)](docs/preview.svg)
