@@ -1,4 +1,4 @@
-import {editor} from "./editor-check.mjs";
+import {editor, palette} from "./editor-check.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({
@@ -33,6 +33,7 @@ try {
     }
   });
   await page.goto(process.argv[2] ?? "http://localhost:4173");
+  await palette(page);
   const canvas = page.locator("canvas");
   const stats = () => canvas.evaluate((c) => JSON.parse(c.dataset.stats));
   await page
@@ -467,6 +468,7 @@ try {
   await preset("Manual");
   const other = await browser.newPage({ timezoneId: "Asia/Tokyo" });
   await other.goto(page.url());
+  await other.getByText("← Laboratório").click();
   await other.getByRole("button", { name: "Solar" }).click();
   await other.waitForFunction(
     () =>

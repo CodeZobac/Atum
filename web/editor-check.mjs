@@ -35,14 +35,14 @@ export async function editor(page) {
       await fs.writeFile(`${process.env.EDITOR_DIR}/${name}.pdf`, data);
   };
   const open = async (obj) =>
-    page
-      .locator("input[type=file]")
-      .setInputFiles({
-        name: "atum.json",
-        mimeType: "application/json",
-        buffer: Buffer.from(JSON.stringify(obj)),
-      });
+    page.locator("input[type=file]").setInputFiles({
+      name: "atum.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(obj)),
+    });
   await click("Quadro");
+  await page.getByText("Projeto e ficheiros").click();
+  await click("Abrir exemplo");
   await ready();
   await frame();
   const initial = await stats();
@@ -65,9 +65,11 @@ export async function editor(page) {
   await click("← Editar");
   await frame();
   await page.mouse.click(555, 475);
+  await page.getByText("Medidas e posição").click();
   await input("Lado mm").waitFor();
-  assert(await button("+ Prisma").isDisabled());
+  assert(await button("Prisma Mini").isDisabled());
   await click("#1 Espelho");
+  await page.getByText("Medidas e posição").click();
   await frame();
   const drag = async (x, y, dx, dy, cancel = false) => {
     await page.mouse.move(x, y);
@@ -133,6 +135,7 @@ export async function editor(page) {
   await ready();
   assert.deepEqual((await stats()).energy, initial.energy);
   assert.equal((await stats()).hits, initial.hits);
+  await page.getByText("Simulação avançada").click();
   await field("Raios", 2000);
   await ready();
   await frame();
@@ -151,6 +154,58 @@ export async function editor(page) {
   assert.equal(await page.locator("tbody tr").count(), 5);
   await pdf("multi");
   await click("← Editar");
+  await click("← Laboratório");
+  await page.locator("canvas[data-stats]").waitFor();
+}
+
+export async function palette(page) {
+  const ready = () => page.locator(".workshop .primary:enabled").waitFor();
+  const click = (name) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await ready();
+  for (const [label, n] of [
+    ["Largura (mm)", 800],
+    ["Altura (mm)", 500],
+  ]) {
+    const box = page.getByLabel(label, { exact: true });
+    await box.fill(String(n));
+    await box.press("Enter");
+    await ready();
+  }
+  const tile = page.getByLabel("Prisma Clássico");
+  const drop = (x, y) =>
+    tile.dragTo(page.locator("canvas"), { targetPosition: { x, y } });
+  await drop(5, 400);
+  await page.getByRole("alert").waitFor();
+  await click("Repor");
+  await drop(365, 400);
+  await ready();
+  assert(await tile.isDisabled());
+  await click("F2 Mais dispersão");
+  await ready();
+  await click("Ver luz");
+  await ready();
+  await click("Ficha");
+  const event = page.waitForEvent("download");
+  await click("Guardar JSON");
+  const frame = JSON.parse(await fs.readFile(await (await event).path()));
+  assert.equal(frame.width, 0.8);
+  assert.equal(frame.height, 0.5);
+  assert.equal(frame.pieces.length, 1);
+  const [part] = frame.pieces;
+  assert.equal(part.material, "F2");
+  assert.equal(part.width, 0.05);
+  assert.equal(part.height, 0.1);
+  assert(Math.abs(part.position[0] + (100 * 0.8) / 830) < 0.001);
+  assert.equal(frame.light.beams, true);
+  await click("← Editar");
+  await click("Remover");
+  await ready();
+  await click("Prisma Mini");
+  await ready();
+  await click("Desfazer");
+  await ready();
+  assert(await tile.isEnabled());
   await click("← Laboratório");
   await page.locator("canvas[data-stats]").waitFor();
 }

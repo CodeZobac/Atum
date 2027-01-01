@@ -493,6 +493,9 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
   });
   observer.observe(canvas);
   return {
+    placement(x: number, y: number, z: number) {
+      return editor?.placement(x, y, z);
+    },
     configure(state: RigState) {
       editor ??= rig(scene, camera, controls, canvas, schedule);
       editor.update(state);

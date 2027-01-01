@@ -4,7 +4,7 @@
 make start
 ```
 
-Run at the repository root. Open the **Local** URL printed by Vite, then choose **Quadro**. The Lisbon example combines a silvered mirror and a small F2 prism. Drag a handle, or type a dimension and press Enter. Move the local time slider, then choose **Ficha → Guardar JSON** or **Imprimir / PDF** (A4, 100%, no browser headers). **Abrir JSON** reopens a saved design. Nothing is saved to a server; export before closing the tab.
+Run at the repository root. Open the **Local** URL printed by Vite, which opens on a blank 600 × 400 mm frame. Set the opening under **Moldura** in millimetres (Enter or blur). Pick a glass and drag a prism or mirror onto the frame, or tap for automatic placement. **Ver luz** shows the simulated beams and spots. **Projeto e ficheiros → Abrir exemplo** loads a Lisbon example with a silvered mirror and an F2 prism. **← Laboratório** opens the technical viewer. Drag a handle, or type a dimension and press Enter. Move the local time slider, then choose **Ficha → Guardar JSON** or **Imprimir / PDF** (A4, 100%, no browser headers). **Abrir JSON** reopens a saved design. Nothing is saved to a server; export before closing the tab.
 
 [Workshop file](docs/oficina.json) · [A4 example](docs/oficina.pdf) · [Front](docs/front.svg) · [3D](docs/inspection.svg) · [Mounting convention](docs/workshop.md) · [Validation](docs/validation.md)
 

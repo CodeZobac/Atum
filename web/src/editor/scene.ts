@@ -126,3 +126,13 @@ export function step(h: History, action: Project | "undo" | "redo"): History {
       : h;
   return { past: [...h.past.slice(-99), h.now], now: action, future: [] };
 }
+
+export const blank: Project = {
+  ...example,
+  name: "A minha moldura",
+  width: 0.6,
+  height: 0.4,
+  grid: false,
+  light: { ...source, beams: false, spots: false },
+  pieces: [],
+};

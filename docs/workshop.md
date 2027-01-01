@@ -1,6 +1,8 @@
 # Quadro · convenções de montagem
 
-**Frente** é a vista a partir de +Z. A origem de oficina é o canto inferior esquerdo. X cresce para a direita, Y para cima, Z para a sala. O quadro (inicialmente 1200 × 800 mm) é uma referência, não interceta luz. A parede traseira fica a −100 mm. Na lateral observa-se a partir de −X. A vista 3D é para inspeção; as cotas são independentes da câmara.
+**Frente** é a vista a partir de +Z. A origem de oficina é o canto inferior esquerdo. X cresce para a direita, Y para cima, Z para a sala. O quadro (600 × 400 mm de início; 1200 × 800 mm no exemplo) é uma referência, não interceta luz. A parede traseira fica a −100 mm. Na lateral observa-se a partir de −X. A vista 3D é para inspeção; as cotas são independentes da câmara.
+
+A largura e a altura medem a abertura útil, sem o rebordo decorativo. Alterá-las mantém as peças à mesma distância do centro; a aplicação rejeita medidas que deixem peças de fora. O catálogo oferece três tamanhos do mesmo prisma equilátero (lado × comprimento), não três geometrias óticas. H-K9L e F2 alteram o prisma existente ou a próxima inserção. Só se pode montar um prisma de cada vez. Em **Medidas e posição**, confirma as dimensões reais e a distância ao plano antes de imprimir.
 
 | Medida | Oficina (mm) | Motor (m) |
 |---|---|---|

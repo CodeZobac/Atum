@@ -67,24 +67,29 @@ function boardSheet() {
         if (i * spacing < h) c.fillRect(0, h - i * spacing, w, 0.8);
       }
     }
-    c.strokeStyle = "#82afc3";
+    // Draw the trim outside the usable opening, in screen pixels, not as an optical surface.
+    const trim = c.createLinearGradient(0, 0, w, h);
+    trim.addColorStop(0, "#ffe0ad");
+    trim.addColorStop(0.48, "#bb8351");
+    trim.addColorStop(1, "#805333");
+    c.strokeStyle = trim;
+    c.lineWidth = 10;
+    c.strokeRect(-5, -5, w + 10, h + 10);
+    c.lineWidth = 1;
+    c.strokeStyle = "#ffe2b2";
     c.strokeRect(0, 0, w, h);
     c.font = "600 13px system-ui";
     c.textAlign = "center";
     c.fillStyle = "#c3e5f1";
     const mm = (v: number) => `${Number((1000 * v).toFixed(1))} mm`;
-    c.fillText(`+X →  ${mm(width)}`, w / 2, h + 24);
+    c.fillText(mm(width), w / 2, h + 24);
     c.save();
-    c.translate(-16, h / 2);
+    c.translate(-24, h / 2);
     c.rotate(-Math.PI / 2);
-    c.fillText(`+Y →  ${mm(height)}`, 0, 0);
+    c.fillText(mm(height), 0, 0);
     c.restore();
-    if (grid) c.fillText(`Grelha · ${step} mm`, w / 2, -13);
-    c.fillStyle = "#ffca73";
-    c.fillText("0,0", -16, h + 20);
-    c.beginPath();
-    c.arc(0, h, 4, 0, Math.PI * 2);
-    c.fill();
+    if (grid) c.fillText(`Grelha · ${step} mm`, w / 2, -18);
+
     map.needsUpdate = true;
   }
   return { mesh, draw };
@@ -106,7 +111,7 @@ function pieceMesh(p: Piece) {
     geometry.setIndex([
       0, 1, 2, 3, 5, 4, 0, 3, 4, 0, 4, 1, 1, 4, 5, 1, 5, 2, 2, 5, 3, 2, 3, 0,
     ]);
-  const color = glass ? 0xc9acff : 0x71d7ef;
+  const color = glass ? (p.material === "F2" ? 0xc9acff : 0x81f3cb) : 0x71d7ef;
   const mesh = new T.Mesh(
     geometry,
     new T.MeshBasicMaterial({
@@ -140,7 +145,12 @@ function pieceMesh(p: Piece) {
   mesh.add(
     new T.LineSegments(guide, new T.LineBasicMaterial({ color: 0xfdf5d8 })),
   );
-  return { mesh, outline, color, shape: `${p.type}/${p.width}/${p.height}` };
+  return {
+    mesh,
+    outline,
+    color,
+    shape: `${p.type}/${p.material}/${p.width}/${p.height}`,
+  };
 }
 
 function release(root: T.Object3D) {
@@ -268,7 +278,7 @@ export function rig(
       }
     for (const p of project.pieces) {
       let item = pieces.get(p.id);
-      if (item?.shape !== `${p.type}/${p.width}/${p.height}`) {
+      if (item?.shape !== `${p.type}/${p.material}/${p.width}/${p.height}`) {
         if (item) release(item.mesh);
         item = pieceMesh(p);
         pieces.set(p.id, item);
@@ -292,7 +302,7 @@ export function rig(
   }
 
   const ray = new T.Raycaster();
-  function point(e: PointerEvent) {
+  function point(e: Pick<PointerEvent, "clientX" | "clientY">) {
     const b = canvas.getBoundingClientRect();
     return new T.Vector2(
       (2 * (e.clientX - b.left)) / b.width - 1,
@@ -422,6 +432,19 @@ export function rig(
     update,
     resize,
     camera: view,
+    placement(clientX: number, clientY: number, z: number) {
+      const camera = view();
+      camera.updateMatrixWorld();
+      ray.setFromCamera(point({ clientX, clientY }), camera);
+      const target = ray.ray.intersectPlane(
+        new T.Plane(new T.Vector3(0, 0, 1), -z),
+        new T.Vector3(),
+      );
+      if (!target) return;
+      const round = (v: number) =>
+        state?.snap ? Math.round(v * 1000) / 1000 : v;
+      return [round(target.x), round(target.y), z] as Piece["position"];
+    },
     dispose() {
       events.abort();
       gizmo.removeEventListener("change", schedule);
