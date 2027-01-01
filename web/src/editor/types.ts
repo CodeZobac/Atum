@@ -1,0 +1,47 @@
+import type { initial } from "../render/studio";
+export type Vec = [number, number, number];
+export type Piece = {
+  id: number;
+  name: string;
+  type: "mirror" | "prism";
+  position: Vec;
+  q: [number, number, number, number];
+  width: number;
+  height: number;
+  material: "silver" | "acrylic" | "custom" | "H-K9L" | "F2";
+  rho: number;
+};
+export type Light = Pick<
+  typeof initial,
+  | "date"
+  | "time"
+  | "zone"
+  | "latitude"
+  | "longitude"
+  | "bearing"
+  | "solar"
+  | "wx"
+  | "wy"
+  | "width"
+  | "apertureHeight"
+  | "dx"
+  | "dy"
+  | "dz"
+  | "count"
+  | "limit"
+  | "beams"
+  | "spots"
+  | "radius"
+  | "exposure"
+>;
+export type Project = {
+  version: "atum.project.v1";
+  units: "m";
+  name: string;
+  revision: number;
+  width: number;
+  height: number;
+  pieces: Piece[];
+  light: Light;
+  grid: boolean;
+};

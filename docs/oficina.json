@@ -1,0 +1,73 @@
+{
+  "version": "atum.project.v1",
+  "units": "m",
+  "name": "Oficina · Lisboa",
+  "revision": 1,
+  "width": 1.2,
+  "height": 0.8,
+  "grid": true,
+  "light": {
+    "date": "2027-12-21",
+    "time": "12:30",
+    "zone": "Europe/Lisbon",
+    "latitude": "38.7223",
+    "longitude": "-9.1393",
+    "bearing": "178.8247991466",
+    "solar": true,
+    "wx": 0,
+    "wy": 1.85,
+    "width": 0.64,
+    "apertureHeight": 0.25,
+    "dx": 0,
+    "dy": 0,
+    "dz": -1,
+    "count": 200,
+    "limit": 16,
+    "beams": true,
+    "spots": true,
+    "radius": 0.036,
+    "exposure": 0.6
+  },
+  "pieces": [
+    {
+      "id": 1,
+      "name": "Espelho",
+      "type": "mirror",
+      "position": [
+        -0.18,
+        -0.11,
+        0.28
+      ],
+      "q": [
+        0,
+        0.21643961393810288,
+        0,
+        0.9762960071199334
+      ],
+      "width": 0.22,
+      "height": 0.23,
+      "material": "silver",
+      "rho": 0.9
+    },
+    {
+      "id": 2,
+      "name": "Prisma",
+      "type": "prism",
+      "position": [
+        0.13,
+        -0.11,
+        0.28
+      ],
+      "q": [
+        -0.10554921392820156,
+        -0.8723521840598674,
+        0.21640795879266658,
+        0.4254745888726019
+      ],
+      "width": 0.16,
+      "height": 0.18,
+      "material": "F2",
+      "rho": 0.9
+    }
+  ]
+}
