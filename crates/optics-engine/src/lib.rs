@@ -1,15 +1,17 @@
 use glam::{Quat, Vec3};
 use wasm_bindgen::prelude::*;
 mod intersection;
+mod prism;
 mod scene;
+mod spectral;
 mod tracing;
 use scene::{Quad, Ray, Room};
 const LEGACY: usize = 4096;
-const CAP: usize = 2000 * 17;
+const CAP: usize = 2000 * spectral::BUDGET;
 const STRIDE: usize = 10;
 #[wasm_bindgen]
 pub fn contract_version() -> u32 {
-    2
+    3
 }
 #[wasm_bindgen]
 pub fn vector_probe() -> f32 {
@@ -33,6 +35,8 @@ fn scaled<const N: usize>(mut v: [f32; N]) -> Result<[f32; N], String> {
 }
 #[wasm_bindgen]
 pub struct Engine {
+    prism: Option<prism::Prism>,
+    work: spectral::Work,
     room: Room,
     mirrors: Vec<Quad>,
     source: Vec3,
@@ -48,6 +52,8 @@ impl Engine {
     pub fn new() -> Engine {
         Engine {
             objects: vec![],
+            prism: None,
+            work: spectral::Work::new(),
             direction: None,
             room: Room::new(&[-3., -2., -0.1, 3., 2., 4.]).unwrap(),
             source: Vec3::Z * 2.,
@@ -68,6 +74,9 @@ impl Engine {
         {
             return Err("Room excludes source or mirror".into());
         }
+        if let Some(p) = &self.prism {
+            p.validate(&room, &self.mirrors, self.source.as_dvec3(), self.sources())?;
+        }
         self.room = room;
         Ok(())
     }
@@ -76,11 +85,33 @@ impl Engine {
         if !self.room.contains(p.as_dvec3()) {
             return Err("Source must be inside room".into());
         }
+        if let Some(g) = &self.prism {
+            g.validate(&self.room, &self.mirrors, p.as_dvec3(), self.sources())?;
+        }
         self.source = p;
         Ok(())
     }
     pub fn set_mirrors(&mut self, input: &[f32]) -> Result<(), String> {
-        self.mirrors = self.room.mirrors(input)?;
+        let mirrors = self.room.mirrors(input)?;
+        if let Some(p) = &self.prism {
+            p.validate(&self.room, &mirrors, self.source.as_dvec3(), self.sources())?;
+        }
+        self.mirrors = mirrors;
+        Ok(())
+    }
+    pub fn set_prisms(&mut self, input: &[f32]) -> Result<(), String> {
+        self.prism = if input.is_empty() {
+            None
+        } else {
+            let p = prism::Prism::new(input)?;
+            p.validate(
+                &self.room,
+                &self.mirrors,
+                self.source.as_dvec3(),
+                self.sources(),
+            )?;
+            Some(p)
+        };
         Ok(())
     }
     pub fn trace(&mut self, sources: f64, max_bounces: f64) -> Result<(), String> {
@@ -92,7 +123,13 @@ impl Engine {
             return Err("Invalid source or bounce count".into());
         }
         let (n, b) = (sources as usize, max_bounces as usize);
-        if n.checked_mul(b + 1).is_none_or(|k| k > CAP) {
+        if n.checked_mul(if self.prism.is_some() {
+            spectral::BUDGET
+        } else {
+            b + 1
+        })
+        .is_none_or(|k| k > CAP)
+        {
             return Err("Capacity exceeded".into());
         }
         let ray = Ray {
@@ -102,13 +139,49 @@ impl Engine {
             intensity: 1.,
         };
         // Preflight the identical immutable scene so late geometry errors cannot partially publish.
-        tracing::run(&self.room, &self.mirrors, ray, n, b, |_, _| {})?;
-        let stats = tracing::run(&self.room, &self.mirrors, ray, n, b, |i, record| {
-            self.data[i * STRIDE..(i + 1) * STRIDE].copy_from_slice(&record)
-        })?;
+        let stats = if let Some(prism) = &self.prism {
+            prism.validate(&self.room, &self.mirrors, ray.origin, n)?;
+            let scene = spectral::Scene {
+                room: &self.room,
+                mirrors: &self.mirrors,
+                prism,
+                limit: b,
+                budget: spectral::BUDGET,
+            };
+            scene.run(&mut self.work, ray, n, |_, _| {})?;
+            scene.run(&mut self.work, ray, n, |i, record| {
+                self.data[i * STRIDE..(i + 1) * STRIDE].copy_from_slice(&record)
+            })?
+        } else {
+            tracing::run(&self.room, &self.mirrors, ray, n, b, |_, _| {})?;
+            tracing::run(&self.room, &self.mirrors, ray, n, b, |i, record| {
+                self.data[i * STRIDE..(i + 1) * STRIDE].copy_from_slice(&record)
+            })?
+        };
         self.active = stats.segments * STRIDE;
         self.stats = stats;
         Ok(())
+    }
+    pub fn diagnostics(&self) -> Vec<f64> {
+        let l = &self.stats.light;
+        let mut out = Vec::with_capacity(27);
+        out.extend([
+            l.wall,
+            l.back,
+            l.absorption,
+            l.cutoff,
+            l.depth,
+            l.budget,
+            l.edge,
+            l.entries as f64,
+            l.exits as f64,
+            l.tir as f64,
+            l.dropped as f64,
+            l.edges as f64,
+            l.max_error,
+        ]);
+        out.extend(l.bands.iter().flatten());
+        out
     }
     pub fn sources(&self) -> usize {
         self.stats.sources
@@ -248,3 +321,5 @@ mod tests {
 
 #[cfg(test)]
 mod fixtures;
+#[cfg(test)]
+mod glass_tests;

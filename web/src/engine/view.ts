@@ -17,7 +17,7 @@ export class SegmentView {
       ptr <= 0 ||
       ptr % 4 !== 0 ||
       capacity <= 0 ||
-      capacity > 34000 ||
+      capacity > 128000 ||
       active < 0 ||
       active % stride !== 0 ||
       active > capacity * stride ||

@@ -2,6 +2,7 @@ use crate::{intersection::nearest, scene::*, STRIDE};
 use glam::DVec3 as V;
 #[derive(Default, Debug, PartialEq)]
 pub struct Stats {
+    pub light: crate::spectral::Ledger,
     pub sources: usize,
     pub segments: usize,
     pub reflections: usize,
@@ -14,7 +15,7 @@ pub fn reflect(d: V, n: V) -> V {
     (d - 2. * d.dot(n) * n).normalize()
 }
 // Opposite pairs keep the centroid fixed even for incomplete grids.
-fn offset(i: usize, count: usize) -> V {
+pub fn offset(i: usize, count: usize) -> V {
     if i < count % 2 {
         return V::ZERO;
     }

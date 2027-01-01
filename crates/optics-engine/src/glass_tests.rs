@@ -1,0 +1,329 @@
+use super::*;
+use glam::DVec3 as V;
+use prism::{index, MESH, NM};
+use spectral::interface;
+fn record(yaw: f64, x: f64, z: f64, material: usize) -> [f32; 11] {
+    let t = yaw.to_radians();
+    let r = 1. / 12f64.sqrt();
+    [
+        3.,
+        (x + r * t.sin()) as _,
+        0.,
+        (z + r * t.cos()) as _,
+        0.,
+        (t / 2.).sin() as _,
+        0.,
+        (t / 2.).cos() as _,
+        1.,
+        1.,
+        material as _,
+    ]
+}
+fn setup(i: f64, m: usize) -> Engine {
+    let mut e = Engine::new();
+    e.set_direction(-1., 0., 0.).unwrap();
+    e.set_prisms(&record(i - 90., -0.6, 2., m)).unwrap();
+    e
+}
+fn close(a: f64, b: f64, t: f64) {
+    assert!((a - b).abs() < t, "{a} != {b}")
+}
+#[test]
+fn boundaries() {
+    let d = |a: f64| V::new(a.to_radians().sin(), 0., -a.to_radians().cos());
+    let (r, t) = interface(d(0.), V::Z, 1., 1.5);
+    assert_eq!(t, Some(d(0.)));
+    close(r, 0.04, 1e-14);
+    close(1. - r, 0.96, 1e-14);
+    close(
+        interface(d(30.), V::Z, 1., 1.5)
+            .1
+            .unwrap()
+            .x
+            .asin()
+            .to_degrees(),
+        19.4712,
+        1e-4,
+    );
+    let critical = (1f64 / 1.5).asin().to_degrees();
+    close(critical, 41.8103, 1e-4);
+    for a in [40., critical - 1e-6, critical] {
+        let (r, t) = interface(d(a), V::Z, 1.5, 1.);
+        assert!(t.unwrap().is_normalized());
+        if a > 41. {
+            assert!(r > 0.99)
+        }
+    }
+    for a in [critical + 1e-6, 45.] {
+        assert_eq!(interface(d(a), V::Z, 1.5, 1.), (1., None))
+    }
+    assert_eq!(interface(V::X, V::Z, 1., 1.5).0, 1.);
+}
+#[test]
+fn catalog() {
+    for (m, nd, fc, violet) in [
+        (1, 1.5168, 0.00805, 1.53376168),
+        (2, 1.62004, 0.01705, 1.65954303),
+    ] {
+        close(index(m, 587.56), nd, 0.0005);
+        close(index(m, 486.13) - index(m, 656.27), fc, 0.0005);
+        close(index(m, 380.), violet, 0.0005);
+        assert!(NM
+            .windows(2)
+            .all(|w| index(m, w[0].into()) > index(m, w[1].into())))
+    }
+    assert!(index(2, 380.) - index(2, 700.) > index(1, 380.) - index(1, 700.))
+}
+#[test]
+fn closed_and_outward() {
+    let e = setup(52., 1);
+    let p = e.prism.unwrap();
+    let center = p.points.iter().copied().sum::<V>() / 6.;
+    let mut edges = vec![];
+    for (i, t) in p.triangles.iter().enumerate() {
+        let n = p.normals[prism::FACES[i]];
+        assert!(n.is_normalized() && n.dot(t.a - center) > 0. && n.dot(t.u.cross(t.v)) > 0.);
+        let [a, b, c] = MESH[i];
+        edges.extend([(a, b), (b, c), (c, a)])
+    }
+    for &(a, b) in &edges {
+        assert_eq!(edges.iter().filter(|&&x| x == (b, a)).count(), 1)
+    }
+    close(
+        (p.points[0] - p.points[2])
+            .angle_between(p.points[1] - p.points[2])
+            .to_degrees(),
+        60.,
+        1e-9,
+    );
+    let ray = |origin, direction| Ray {
+        origin,
+        direction,
+        rgb: [1.; 3],
+        intensity: 1.,
+    };
+    for (i, n) in p.normals.iter().copied().enumerate() {
+        let h = p.hit(ray(center + n * 0.8, -n), &e.room, &[]).unwrap();
+        assert_eq!(h.kind, scene::Kind::Glass(i));
+        let next = p.hit(ray(h.point, -n), &e.room, &[]).unwrap();
+        assert!(next.t > 0.4 && h.kind != next.kind);
+        if i >= 2 {
+            assert!(p.edge(
+                next.point,
+                match next.kind {
+                    scene::Kind::Glass(j) => j,
+                    _ => panic!(),
+                }
+            ))
+        }
+    }
+}
+#[test]
+fn scalar_snell_and_minimum() {
+    let mut spread = 0.;
+    for m in [1, 2] {
+        let mut e = setup(52., m);
+        e.trace(1., 16.).unwrap();
+        let l = &e.stats.light;
+        println!("{m} {} {l:?}", e.segments());
+        assert_eq!(l.entries, 7);
+        assert_eq!(l.dropped, 0);
+        assert_eq!(l.edges, 0);
+        assert_eq!(
+            e.data[..e.active]
+                .chunks_exact(10)
+                .filter(|v| v[6..9] == [1.; 3])
+                .count(),
+            1
+        );
+        close(l.total(), 1., 1e-12);
+        assert!(l.max_error < 1e-14 && l.cutoff > 0.);
+        for (j, nm) in NM.into_iter().enumerate() {
+            let n = index(m, nm.into());
+            let inside = (52f64.to_radians().sin() / n).asin();
+            let out = (n * (60f64.to_radians() - inside).sin())
+                .asin()
+                .to_degrees();
+            close(l.bands[j][0], 52. + out - 60., 0.01);
+            assert!(l.bands[j][1] > 0.1);
+            let leg = e.data[..e.active]
+                .chunks_exact(10)
+                .find(|v| v[6..9] == prism::RGB[j] && v[9] > 0.13)
+                .unwrap();
+            let p = e.prism.as_ref().unwrap();
+            let exit = Vec3::from_slice(&leg[3..]).as_dvec3();
+            close((exit - p.points[2]).dot(p.normals[4]), 0., 1e-5);
+            close(exit.y, 0., 1e-7);
+            let a = (n / 2.).asin().to_degrees();
+            let mut min = setup(a, m);
+            min.trace(1., 16.).unwrap();
+            close(min.stats.light.bands[j][0], 2. * a - 60., 0.01)
+        }
+        let angle = l.bands[0][0] - l.bands[6][0];
+        assert!(angle > spread);
+        spread = angle;
+        let old = e.data.clone();
+        let diag = e.diagnostics();
+        e.trace(1., 16.).unwrap();
+        assert_eq!(old, e.data);
+        assert_eq!(diag, e.diagnostics());
+    }
+}
+#[test]
+fn tir_and_budget() {
+    let mut e = setup(25., 1);
+    e.trace(1., 16.).unwrap();
+    let l = &e.stats.light;
+    assert!(l.tir >= 7 && l.exits >= 7 && l.entries == 7);
+    close(l.total(), 1., 1e-12);
+    let scene = spectral::Scene {
+        room: &e.room,
+        mirrors: &[],
+        prism: e.prism.as_ref().unwrap(),
+        limit: 16,
+        budget: 1,
+    };
+    let s = scene
+        .run(
+            &mut e.work,
+            Ray {
+                origin: e.source.as_dvec3(),
+                direction: -V::X,
+                rgb: [1.; 3],
+                intensity: 1.,
+            },
+            2,
+            |_, _| {},
+        )
+        .unwrap();
+    assert_eq!(s.light.dropped, 28);
+    close(s.light.budget, 2., 1e-12);
+    e.trace(1., 1.).unwrap();
+    assert!(e.stats.light.depth > 0.9);
+    close(e.stats.light.total(), 1., 1e-12)
+}
+#[test]
+fn mirrors_before_and_after() {
+    let mut e = Engine::new();
+    e.set_mirrors(&[1., 0., 0., 1.7, 0., 0.38268343, 0., 0.92387953, 1., 1., 0.9])
+        .unwrap();
+    e.set_prisms(&record(142., 1., 1.7, 1)).unwrap();
+    e.trace(1., 16.).unwrap();
+    assert_eq!(e.stats.light.entries, 7);
+    close(e.stats.light.absorption, 0.1, 1e-6);
+    let mut e = setup(52., 1);
+    e.set_mirrors(&[1., -2., 0., 3.5, 0., 1., 0., 0., 1.9, 1., 0.8])
+        .unwrap();
+    e.trace(1., 16.).unwrap();
+    assert!(e.stats.light.absorption > 0.15);
+    close(e.stats.light.total(), 1., 1e-12)
+}
+#[test]
+fn reject_edits_and_remove() {
+    let mut e = setup(52., 1);
+    e.trace(1., 16.).unwrap();
+    let good = record(-38., -0.6, 2., 1);
+    for (i, x) in [
+        (0, 0.1),
+        (1, 3.),
+        (2, f32::NAN),
+        (7, 0.),
+        (8, 0.),
+        (9, -1.),
+        (10, 3.),
+    ] {
+        let mut bad = good;
+        bad[i] = x;
+        assert!(e.set_prisms(&bad).is_err())
+    }
+    assert!(e.set_prisms(&[good, good].concat()).is_err());
+    assert!(e.set_source(good[1], 0., good[3]).is_err());
+    assert!(e
+        .set_mirrors(&[1., good[1], 0., good[3], 0., 0., 0., 1., 2., 1., 1.])
+        .is_err());
+    assert!(e
+        .set_mirrors(&[3., 1., 0., 1., 0., 0., 0., 1., 1., 1., 1.])
+        .is_err());
+    assert!(e.set_room(&[-0.5, -2., 0., 3., 2., 4.]).is_err());
+    e.trace(1., 16.).unwrap();
+    assert_eq!(e.stats.light.entries, 7);
+    e.set_prisms(&[]).unwrap();
+    e.trace(1., 16.).unwrap();
+    assert_eq!(e.segments(), 1);
+    assert_eq!(e.stats.light, Default::default())
+}
+#[test]
+fn reentry_keeps_band_and_real_budget_is_bounded() {
+    let mut e = setup(52., 1);
+    // Send primary exits back toward the same face, normal near (sin 129°,0,cos 129°).
+    e.set_mirrors(&[4., -1.6, 0., 2.95, 0., 0.9025853, 0., 0.4305111, 1., 1., 1.])
+        .unwrap();
+    e.trace(1., 16.).unwrap();
+    let l = &e.stats.light;
+    assert_eq!(l.entries, 14);
+    assert!(l.dropped > 0 && l.budget > 0.);
+    assert_eq!(e.segments(), 64);
+    close(l.total(), 1., 1e-12);
+    let mut e = setup(25., 1);
+    let ptr = e.ptr_bytes();
+    e.trace(2000., 16.).unwrap();
+    assert_eq!(e.segments(), 128000);
+    assert_eq!(e.active_floats(), 1280000);
+    close(e.stats.light.total(), 2000., 1e-6);
+    assert_eq!(ptr, e.ptr_bytes());
+}
+#[test]
+fn lattice_and_contact() {
+    let mut e = Engine::new();
+    let mut a = record(0., 0., 2., 1);
+    a[1] = 0.3911111;
+    a[3] = 2.;
+    a[8] = 0.1;
+    e.set_prisms(&a).unwrap();
+    e.trace(1., 16.).unwrap();
+    let prev = e.data.clone();
+    assert!(e.trace(2., 16.).is_err());
+    assert_eq!(prev, e.data);
+    let m = [
+        1.,
+        a[1],
+        0.,
+        2. - 0.1 / 12f32.sqrt(),
+        0.,
+        0.,
+        0.,
+        1.,
+        1.,
+        1.,
+        1.,
+    ];
+    assert!(e.set_mirrors(&m).is_err());
+    e.set_prisms(&[]).unwrap();
+    e.set_mirrors(&m).unwrap();
+    assert!(e.set_prisms(&a).is_err());
+}
+#[test]
+fn cap_crossing_and_ambiguous_edge() {
+    let mut e = Engine::new();
+    e.set_source(0., 1., 2.).unwrap();
+    e.set_direction(0., -1., 0.).unwrap();
+    let a = [3., 0., 0., 2., 0., 0., 0., 1., 1., 1., 1.];
+    e.set_prisms(&a).unwrap();
+    e.trace(1., 16.).unwrap();
+    assert_eq!(e.stats.light.entries, 7);
+    assert!(e.stats.light.bands.iter().all(|b| b[0] < 1e-6 && b[1] > 0.));
+    e.set_source(0., 0., 3.).unwrap();
+    e.set_direction(0., 0., -1.).unwrap();
+    e.trace(1., 16.).unwrap();
+    assert_eq!(e.stats.light.edges, 1);
+    assert_eq!(e.stats.light.edge, 1.);
+    assert_eq!(e.segments(), 1);
+    e.set_prisms(&[]).unwrap();
+    e.set_source(0., 0., 2.).unwrap();
+    e.set_mirrors(&[
+        1., 0., 0., 0., 0., 0., 0., 1., 1., 1., 1., 2., 0., 0., 3., 0., 1., 0., 0., 1., 1., 1.,
+    ])
+    .unwrap();
+    e.trace(2000., 16.).unwrap();
+    assert_eq!(e.segments(), 34000);
+}

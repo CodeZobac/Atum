@@ -1,3 +1,37 @@
+# Phase 3 verification · 2027-01-01
+
+Base `9c73d0200c70c6c9203f45111892a615c0f8579c` (Phase 2 merge). Rust 1.88.0, wasm-pack 0.13.1, wasm-bindgen 0.2.100, Node 24.24.0, npm 11.21.3. No deployment.
+
+- `cargo fmt --check`, `cargo test --workspace`: **23 passed**. Normal and 30° incidence, 4% synthetic reflectance, critical angle brackets, TIR followed by exit, cached mesh topology and winding, caps, diagonals and ambiguous edges, active lattice clearance, ID/contact rejection and atomic output. Mirror losses on either side of glass, tagged re-entry, deterministic replay, forced one-leg budget across two sources, 128,000 actual legs and removal back to 34,000 mirror legs.
+- `python docs/fit.py`: [supplier comparison](materials.md) on held-out lines and 321 wavelengths including 380 nm. Maximum grid errors 0.00007801 and 0.00019626 (rounded up). Native minimum deviation `2 asin(n/2)−60°` and independent scalar two-face Snell checks passed within 0.01° for all 14 grade/band pairs using fitted n. This tests the tracer, not the accuracy of the glass fit.
+- In `web/`: `npm ci`, `npm run wasm`, `npm test` (**10 passed**), `npm run typecheck`, `npm run build` passed. Vite reports a large JS chunk (>500 kB); no bundling changes attempted.
+- `npm run check:browser -- http://127.0.0.1:5173` (dev) and `SHOT=/tmp/spectrum.png TIR=/tmp/reflection.png npm run check:browser -- http://127.0.0.1:4173 --glass-bench` (production preview) passed with `CHROMIUM` pointing to Chromium 141.0.7390.0. All six presets, material switch, reset, rejected position and zero direction preserving output, exposure, orbit and resize without retrace, mirror identities, zero/one beam draws, real WASM growth and rebind. H-K9L 0 → 1 → 200 → 2,000 → 0 sources gave 0 → 50 → 10,000 → 100,000 → 0 records. WASM linear memory 6,356,992 bytes before forced growth, 6,422,528 after one 64 KiB page. Includes the 5,120,000-byte segment allocation, not GPU, JS or process memory.
+
+## Optical results
+
+Reference: one white ray from `(0,0,2)` toward −X, 1 m side and extrusion, yaw −38°, base midpoint `(−0.6,0,2)`. Both grades enter at 52°, exit the adjacent left face away from the caps and reach the boundary. The seven primary exits are not all exits: 21 includes weaker branches. [F2 capture](spectrum.svg) · [H-K9L TIR capture](reflection.svg) (lossless WebP inside SVG; open locally if needed).
+
+|One source|380 nm¹|700 nm¹|Spread|Legs|TIR|Wall power|Floor loss|Budget loss|
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+|H-K9L|40.209°|38.444°|1.766°|50|0|0.99989838|0.010162%|0|
+|F2|52.569°|47.546°|5.022°|50|0|0.99963056|0.036944%|0|
+|H-K9L internal reflection|110°|110°|≈0°|64|20|0.99875511|0.006475%|0.118014%|
+
+¹ Deviation at 380 and 700 nm relative to the incoming direction, strongest exit per band. Spreads computed before rounding. TIR preset: five pending paths discarded; six positive children below threshold. Loss here means omitted power, not absorption. Maximum reported per-interface conservation error in these three frames ≤ 2.78 × 10⁻¹⁷. Every source passed the 10⁻⁶ ledger check.
+
+## Production preview performance
+
+1280 × 800, Linux x86-64, ANGLE Vulkan SwiftShader **software WebGL**, no hardware GPU. Alternate yaw by 1° and return to preset, ≥10 seconds per case. Times are means in ms: synchronous trace includes preflight but not setters; frame is requestAnimationFrame elapsed per completed edit, not a GPU timer. Counts and omitted fractions are the final preset frame, not an average. One beam draw in both. Sub-millisecond samples have limited clock resolution.
+
+|H-K9L scene|Edits|Sources|Segments|Trace ms|Frame ms|Truncated|
+|---|---:|---:|---:|---:|---:|---:|
+|Dispersion −39°/−38°|140|1|50|0.040|71.66|0.01016%|
+|Internal reflection −66°/−65°|16|2,000|128,000|78.56|713.51|0.12449%|
+
+Full capacity was slow. Of 2,000 emitted units, 1,997.51022 reached walls, 0.12949 fell below threshold and 2.36029 remained queued. No depth, edge or absorption loss there. No hardware, mobile or cross-browser performance claim. Seven illustrative bands, Schlick, one homogeneous prism and a hard branch budget; no real sun or projection model. Results below are historical, not v3 checks.
+
+---
+
 # Phase 2 verification · 2027-01-01
 
 Base `main` matched `23a25e4` exactly. Tested from a source-only checkout with no target, generated bindings, dependencies or dist. Rust 1.88.0, wasm-pack 0.13.1, wasm-bindgen 0.2.100, Node 24.24.0, npm 11.21.3.
