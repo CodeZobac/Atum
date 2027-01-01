@@ -4,7 +4,7 @@ import { studio, initial, type Result } from "../render/studio";
 import type { Piece, Project, Light } from "./types";
 import { validate, parse, mm, angles, metres, quaternion } from "./model";
 import { Palette } from "./Palette";
-import { example, step, type History } from "./scene";
+import { standardFrame, example, step, type History } from "./scene";
 import { Sheet } from "./Sheet";
 import "./workshop.css";
 
@@ -65,7 +65,8 @@ export function Workshop({
 }) {
   const [history, save] = useState(start),
     [id, select] = useState<number | null>(start.now.pieces[0]?.id ?? null),
-    [front, face] = useState(true),
+    [front, face] = useState(!start.now.frame),
+    [clean, finish] = useState(false),
     [mode, tool] = useState<"translate" | "rotate">("translate"),
     [snap, snapping] = useState(false),
     [moving, preview] = useState<string | null>(null),
@@ -129,7 +130,14 @@ export function Workshop({
       fail(String(e));
       return;
     }
-    if (historyMove && result && next.pieces === p.pieces) {
+    if (
+      historyMove &&
+      result &&
+      next.pieces === p.pieces &&
+      next.frame === p.frame &&
+      next.width === p.width &&
+      next.height === p.height
+    ) {
       const { beams, spots, radius, exposure, ...physics } = next.light;
       if (
         Object.entries(physics).every(
@@ -150,6 +158,14 @@ export function Workshop({
       ...next.light,
       grade: grade === "F2" ? 2 : grade ? 1 : 0,
       pieces: next.pieces,
+      sleeve: next.frame
+        ? new Float32Array([
+            next.width,
+            next.height,
+            next.frame.rim,
+            next.frame.depth,
+          ])
+        : undefined,
     });
   }
   function edit(changes: Partial<Project>, display = false) {
@@ -179,14 +195,16 @@ export function Workshop({
       project: p,
       id,
       front,
+      clean,
       mode,
       snap,
       select,
       preview,
       commit: (part) => update(part),
     });
-  }, [p, id, front, mode, snap, result, error]);
+  }, [p, id, front, clean, mode, snap, result, error]);
   function add(template: Piece, cursor?: { x: number; y: number }) {
+    finish(false);
     let key = 1;
     while (p.pieces.some((x) => x.id === key)) key++;
     const item = { ...template, id: key };
@@ -238,6 +256,7 @@ export function Workshop({
   }
   const minutes = +l.time.slice(0, 2) * 60 + +l.time.slice(3);
   const blocked = busy || moving !== null || !result;
+  const warnings = result && !blocked ? validate(p) : [];
   const v = a ? mm(p, a) : null,
     r = a ? angles(a) : null;
   return (
@@ -251,6 +270,7 @@ export function Workshop({
             </button>
             <button
               disabled={blocked}
+              hidden={clean}
               aria-pressed={l.beams || l.spots}
               onClick={() => {
                 const on = !(l.beams || l.spots);
@@ -259,33 +279,72 @@ export function Workshop({
             >
               Ver luz
             </button>
-            <button aria-pressed={front} onClick={() => face(true)}>
+            <button
+              aria-pressed={front}
+              onClick={() => {
+                finish(false);
+                face(true);
+              }}
+            >
               Frente
             </button>
-            <button aria-pressed={!front} onClick={() => face(false)}>
+            <button
+              aria-pressed={!front && !clean}
+              onClick={() => {
+                finish(false);
+                face(false);
+                app.current?.fit();
+              }}
+            >
               3D
             </button>
             <button
-              aria-pressed={mode === "translate"}
-              onClick={() => tool("translate")}
+              className="inspect"
+              aria-pressed={clean}
+              onClick={() => {
+                face(false);
+                if (clean) app.current?.fit();
+                finish(!clean);
+              }}
             >
-              Mover
+              {clean ? "Voltar à edição" : "Resultado"}
             </button>
-            <button
-              aria-pressed={mode === "rotate"}
-              onClick={() => tool("rotate")}
-            >
-              Rodar
-            </button>
-            <button aria-pressed={snap} onClick={() => snapping(!snap)}>
-              1 mm / 1°
-            </button>
-            <button
-              aria-pressed={p.grid}
-              onClick={() => edit({ grid: !p.grid }, true)}
-            >
-              Grelha
-            </button>
+            {clean && (
+              <>
+                <button onClick={() => app.current?.roomView()}>
+                  Ver sala
+                </button>
+                <button onClick={() => app.current?.fit()}>
+                  Enquadrar moldura
+                </button>
+              </>
+            )}
+            {!clean && (
+              <>
+                <button
+                  aria-pressed={mode === "translate"}
+                  onClick={() => tool("translate")}
+                >
+                  Mover
+                </button>
+                <button
+                  aria-pressed={mode === "rotate"}
+                  onClick={() => tool("rotate")}
+                >
+                  Rodar
+                </button>
+                <button aria-pressed={snap} onClick={() => snapping(!snap)}>
+                  1 mm / 1°
+                </button>
+                <button
+                  hidden={!front}
+                  aria-pressed={p.grid}
+                  onClick={() => edit({ grid: !p.grid }, true)}
+                >
+                  Grelha
+                </button>
+              </>
+            )}
           </div>
           <div className="status">
             {(error || moving) && (
@@ -296,9 +355,13 @@ export function Workshop({
             )}
             {blocked
               ? "A atualizar…"
-              : a
-                ? a.name
-                : `${p.pieces.length} ${p.pieces.length === 1 ? "peça" : "peças"}`}
+              : clean
+                ? result.sources
+                  ? `${l.solar ? l.time : "Manual"} · Projeção na sala`
+                  : "Sem luz direta nesta hora"
+                : a
+                  ? a.name
+                  : `${p.pieces.length} ${p.pieces.length === 1 ? "peça" : "peças"}`}
           </div>
         </section>
         <aside>
@@ -335,142 +398,208 @@ export function Workshop({
                 label={k === "width" ? "Largura (mm)" : "Altura (mm)"}
                 value={p[k] * 1000}
                 change={(n) => {
-                  face(true);
-                  edit({ [k]: n / 1000 }, true);
+                  edit({ [k]: n / 1000 });
                 }}
               />
             ))}
-          </div>
-          <Palette
-            installed={installed}
-            blocked={blocked}
-            place={add}
-            material={(material) =>
-              edit({
-                pieces: p.pieces.map((x) =>
-                  x === installed ? { ...x, material } : x,
-                ),
-              })
-            }
-          />
-          {p.pieces.length > 0 && <h3>Na moldura</h3>}
-          <div className="row parts">
-            {p.pieces.map((x) => (
-              <button
-                key={x.id}
-                aria-pressed={x.id === id}
-                onClick={() => select(x.id)}
-              >
-                #{x.id} {x.name}
-              </button>
-            ))}
-          </div>
-          {a && v && r && (
-            <fieldset key={a.id}>
-              <details>
-                <summary>Medidas e posição</summary>
+            {p.frame &&
+              (["rim", "depth"] as const).map((k) => (
                 <Field
-                  label={`#${id} Nome`}
-                  value={a.name}
-                  change={(name) =>
-                    edit(
-                      {
-                        pieces: p.pieces.map((x) =>
-                          x === a ? { ...a, name } : x,
-                        ),
-                      },
-                      true,
-                    )
+                  key={k}
+                  label={k === "rim" ? "Aro (mm)" : "Profundidade (mm)"}
+                  value={p.frame![k] * 1000}
+                  change={(n) =>
+                    edit({ frame: { ...p.frame!, [k]: n / 1000 } })
                   }
                 />
-                <div className="pair">
-                  {["X", "Y", "Z"].map((axis, i) => (
-                    <div key={axis}>
+              ))}
+          </div>
+          {p.frame ? (
+            <p className="hint">
+              Exterior · {+((p.width + 2 * p.frame.rim) * 1000).toFixed(2)} ×{" "}
+              {+((p.height + 2 * p.frame.rim) * 1000).toFixed(2)} mm
+            </p>
+          ) : (
+            <button
+              disabled={blocked}
+              onClick={() => {
+                face(false);
+                edit({ frame: standardFrame });
+              }}
+            >
+              Adicionar aro 3D
+            </button>
+          )}
+          {warnings.map((w) => (
+            <p className="clearance" key={w}>
+              {w}
+            </p>
+          ))}
+          {clean && (
+            <p className="hint">
+              Arrasta para rodar a vista. Ajusta a hora para comparar a luz na
+              sala.
+            </p>
+          )}
+          <div hidden={clean}>
+            <Palette
+              changeProfile={(profile) =>
+                edit({
+                  pieces: p.pieces.map((x) =>
+                    x === installed ? { ...x, profile } : x,
+                  ),
+                })
+              }
+              installed={installed}
+              blocked={blocked}
+              place={add}
+              material={(material) =>
+                edit({
+                  pieces: p.pieces.map((x) =>
+                    x === installed ? { ...x, material } : x,
+                  ),
+                })
+              }
+            />
+            {p.pieces.length > 0 && <h3>Na moldura</h3>}
+            <div className="row parts">
+              {p.pieces.map((x) => (
+                <button
+                  key={x.id}
+                  aria-pressed={x.id === id}
+                  onClick={() => select(x.id)}
+                >
+                  #{x.id} {x.name}
+                </button>
+              ))}
+            </div>
+            {a && v && r && (
+              <fieldset key={a.id}>
+                <details>
+                  <summary>Medidas e posição</summary>
+                  <Field
+                    label={`#${id} Nome`}
+                    value={a.name}
+                    change={(name) =>
+                      edit(
+                        {
+                          pieces: p.pieces.map((x) =>
+                            x === a ? { ...a, name } : x,
+                          ),
+                        },
+                        true,
+                      )
+                    }
+                  />
+                  <div className="pair">
+                    {["X", "Y", "Z"].map((axis, i) => (
+                      <div key={axis}>
+                        <Field
+                          label={axis + " mm"}
+                          value={v[i]}
+                          change={(n) => {
+                            v[i] = snap ? Math.round(n) : n;
+                            update({ position: metres(p, v) });
+                          }}
+                        />
+                        <Field
+                          label={["Pitch", "Yaw", "Roll"][i] + " °"}
+                          value={r[i]}
+                          change={(n) => {
+                            r[i] = snap ? Math.round(n) : n;
+                            update({ q: quaternion(r) });
+                          }}
+                        />
+                      </div>
+                    ))}
+                    <div>
                       <Field
-                        label={axis + " mm"}
-                        value={v[i]}
-                        change={(n) => {
-                          v[i] = snap ? Math.round(n) : n;
-                          update({ position: metres(p, v) });
-                        }}
+                        label={prism ? "Base mm" : "L mm"}
+                        value={a.width * 1000}
+                        change={(n) => update({ width: n / 1000 })}
                       />
                       <Field
-                        label={["Pitch", "Yaw", "Roll"][i] + " °"}
-                        value={r[i]}
-                        change={(n) => {
-                          r[i] = snap ? Math.round(n) : n;
-                          update({ q: quaternion(r) });
-                        }}
+                        label={prism ? "Extr. mm" : "A mm"}
+                        value={a.height * 1000}
+                        change={(n) => update({ height: n / 1000 })}
                       />
                     </div>
-                  ))}
-                  <div>
-                    <Field
-                      label={prism ? "Lado mm" : "L mm"}
-                      value={a.width * 1000}
-                      change={(n) => update({ width: n / 1000 })}
-                    />
-                    <Field
-                      label={prism ? "Extr. mm" : "A mm"}
-                      value={a.height * 1000}
-                      change={(n) => update({ height: n / 1000 })}
-                    />
                   </div>
-                </div>
-                {Math.abs(r[1]) > 89.9 && (
-                  <p className="hint">
-                    XYZ não único perto de ±90°. Ver eixos na ficha.
-                  </p>
-                )}
-                <label>
-                  Material
-                  <select
-                    value={a.material}
-                    onChange={(e) => {
-                      const material = e.target.value as Piece["material"];
-                      update({
-                        material,
-                        rho:
-                          material === "silver"
-                            ? 0.9
-                            : material === "acrylic"
-                              ? 0.8
-                              : a.rho,
-                      });
-                    }}
+                  {Math.abs(r[1]) > 89.9 && (
+                    <p className="hint">
+                      XYZ não único perto de ±90°. Ver eixos na ficha.
+                    </p>
+                  )}
+                  <label>
+                    Material
+                    <select
+                      value={a.material}
+                      onChange={(e) => {
+                        const material = e.target.value as Piece["material"];
+                        update({
+                          material,
+                          rho:
+                            material === "silver"
+                              ? 0.9
+                              : material === "acrylic"
+                                ? 0.8
+                                : a.rho,
+                        });
+                      }}
+                    >
+                      {(prism
+                        ? ["H-K9L", "F2"]
+                        : ["silver", "acrylic", "custom"]
+                      ).map((m) => (
+                        <option key={m}>{m}</option>
+                      ))}
+                    </select>
+                  </label>
+                  {!prism && (
+                    <Field
+                      label="Refletividade"
+                      value={a.rho}
+                      change={(rho) => update({ rho, material: "custom" })}
+                    />
+                  )}
+                </details>
+                <div className="row">
+                  <button
+                    disabled={prism}
+                    onClick={() => add({ ...a, name: a.name + " +" })}
                   >
-                    {(prism
-                      ? ["H-K9L", "F2"]
-                      : ["silver", "acrylic", "custom"]
-                    ).map((m) => (
-                      <option key={m}>{m}</option>
-                    ))}
-                  </select>
-                </label>
-                {!prism && (
-                  <Field
-                    label="Refletividade"
-                    value={a.rho}
-                    change={(rho) => update({ rho, material: "custom" })}
-                  />
-                )}
-              </details>
-              <div className="row">
-                <button
-                  disabled={prism}
-                  onClick={() => add({ ...a, name: a.name + " +" })}
-                >
-                  Duplicar
-                </button>
-                <button
-                  onClick={() =>
-                    edit({ pieces: p.pieces.filter((x) => x !== a) })
-                  }
-                >
-                  Remover
-                </button>
-              </div>
-            </fieldset>
+                    Duplicar
+                  </button>
+                  <button
+                    onClick={() =>
+                      edit({ pieces: p.pieces.filter((x) => x !== a) })
+                    }
+                  >
+                    Remover
+                  </button>
+                </div>
+              </fieldset>
+            )}
+          </div>
+          {clean && result && !blocked && (
+            <div className="summaryLight">
+              {installed && (
+                <p>
+                  {result.diagnostics[7] > 0
+                    ? "A luz entra no prisma."
+                    : "Nenhum raio simulado atinge o interior do prisma."}
+                </p>
+              )}
+              {result.energy[0] > 0 && (
+                <p>
+                  Potência recebida na sala:{" "}
+                  {((100 * result.diagnostics[0]) / result.energy[0]).toFixed(
+                    1,
+                  )}
+                  %
+                </p>
+              )}
+            </div>
           )}
           <h3>Luz</h3>
           <div className="row">
@@ -502,19 +631,21 @@ export function Workshop({
               />
             </>
           )}
-          <div className="row">
-            <button
-              aria-pressed={l.beams}
-              onClick={() => light({ beams: !l.beams }, true)}
-            >
-              Feixes
-            </button>
-            <button
-              aria-pressed={l.spots}
-              onClick={() => light({ spots: !l.spots }, true)}
-            >
-              Manchas
-            </button>
+          <div hidden={clean}>
+            <div className="row">
+              <button
+                aria-pressed={l.beams}
+                onClick={() => light({ beams: !l.beams }, true)}
+              >
+                Feixes
+              </button>
+              <button
+                aria-pressed={l.spots}
+                onClick={() => light({ spots: !l.spots }, true)}
+              >
+                Manchas
+              </button>
+            </div>
           </div>
           <details>
             <summary>Simulação avançada</summary>{" "}
@@ -547,8 +678,8 @@ export function Workshop({
               />
             ))}
             <p className="hint">
-              Parede traseira Z = −100 mm. Quadro não ótico. Escape cancela o
-              gesto. Use 3D para ajustar Z.
+              Parede traseira Z = −100 mm. O aro bloqueia a luz. Escape cancela
+              o gesto. Use 3D para ajustar Z.
             </p>
           </details>
           <details>
@@ -590,13 +721,6 @@ export function Workshop({
               Abrir exemplo
             </button>
           </details>
-          {result &&
-            !blocked &&
-            validate(p).map((w) => (
-              <p className="hint" key={w}>
-                {w}
-              </p>
-            ))}
         </aside>
       </div>
       {sheet && !blocked && !error && (

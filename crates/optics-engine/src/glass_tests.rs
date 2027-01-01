@@ -390,3 +390,48 @@ fn lisbon_primary_wall_intercepts() {
     }
     assert!(spreads[1] > spreads[0]);
 }
+#[test]
+fn profile_geometry_and_power() {
+    for (code, angle) in [(0., 60.), (1., 45.), (2., 30.)] {
+        let mut e = setup(52., 1);
+        let mut a = record(-38., -0.6, 2., 1).to_vec();
+        a.push(code);
+        e.set_prisms(&a).unwrap();
+        let p = &e.prism.as_ref().unwrap().points;
+        close(
+            (p[2] - p[0]).angle_between(p[1] - p[0]).to_degrees(),
+            angle,
+            1e-8,
+        );
+        close(
+            (p.iter().copied().sum::<V>() / 6. - glam::Vec3::from_slice(&a[1..]).as_dvec3())
+                .length(),
+            0.,
+            1e-9,
+        );
+        e.trace(1., 16.).unwrap();
+        close(e.stats.light.total(), 1., 1e-7);
+        a[11] = 3.;
+        assert!(e.set_prisms(&a).is_err());
+    }
+}
+#[test]
+fn frame_absorbs_without_publishing_wall_impacts() {
+    let mut e = Engine::new();
+    e.set_direction(0., 0., -1.).unwrap();
+    e.set_frame(&[0.6, 0.4, 0.025, 0.06]).unwrap();
+    e.trace(1., 16.).unwrap();
+    assert_eq!(e.stats.walls, 1);
+    e.set_source(0.31, 0., 2.).unwrap();
+    e.trace(1., 16.).unwrap();
+    assert_eq!(e.stats.walls, 0);
+    close(e.stats.light.absorption, 1., 1e-9);
+    e.set_source(0., 0., 0.03).unwrap();
+    e.set_direction(1., 0., 0.).unwrap();
+    e.trace(1., 16.).unwrap();
+    assert_eq!(e.stats.walls, 0);
+    assert!(e.set_frame(&[6., 4., 0.1, 0.05]).is_err());
+    e.set_frame(&[]).unwrap();
+    e.trace(1., 16.).unwrap();
+    assert_eq!(e.stats.walls, 1);
+}

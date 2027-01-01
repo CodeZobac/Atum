@@ -13,7 +13,7 @@ const CAP: usize = 2000 * spectral::BUDGET;
 const STRIDE: usize = 10;
 #[wasm_bindgen]
 pub fn contract_version() -> u32 {
-    4
+    5
 }
 #[wasm_bindgen]
 pub fn vector_probe() -> f32 {
@@ -71,8 +71,21 @@ impl Engine {
             manual_count: 0,
         }
     }
+    /// [opening width, opening height, rail width, depth], metres. Empty disables.
+    pub fn set_frame(&mut self, a: &[f32]) -> Result<(), String> {
+        self.room.frame = if a.is_empty() {
+            None
+        } else {
+            Some(scene::Frame::new(a, &self.room)?)
+        };
+        Ok(())
+    }
     pub fn set_room(&mut self, bounds: &[f32]) -> Result<(), String> {
-        let room = Room::new(bounds)?;
+        let mut room = Room::new(bounds)?;
+        if self.room.frame.is_some_and(|f| !f.fits(&room)) {
+            return Err("Room excludes frame".into());
+        }
+        room.frame = self.room.frame;
         if self.mirrors.iter().flat_map(|m| &m.triangles).any(|t| {
             ![t.a, t.a + t.u, t.a + t.v]
                 .into_iter()

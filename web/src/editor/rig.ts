@@ -1,3 +1,5 @@
+import { frameMesh } from "./frame";
+import { section } from "./profiles";
 import * as T from "three";
 import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
@@ -8,6 +10,7 @@ export type RigState = {
   project: Project;
   id: number | null;
   front: boolean;
+  clean: boolean;
   mode: "translate" | "rotate";
   snap: boolean;
   select: (id: number | null) => void;
@@ -30,13 +33,14 @@ function boardSheet() {
   );
   mesh.renderOrder = -1;
   let last = "";
-  function draw({ width, height, grid }: Project, pixels: number) {
-    const key = `${width}/${height}/${grid}/${pixels}`;
+  function draw({ width, height, grid, frame }: Project, pixels: number) {
+    const key = `${width}/${height}/${grid}/${pixels}/${frame?.rim}`;
     if (key === last) return;
     last = key;
     const w = width * pixels,
       h = height * pixels,
-      margin = 45;
+      offset = (frame?.rim ?? 0) * pixels,
+      margin = 45 + offset;
     const sheet: HTMLCanvasElement = map.image;
     const resolution = Math.min(2, 4096 / (Math.max(w, h) + 2 * margin));
     map.dispose(); // Reallocate GPU storage when the canvas dimensions change.
@@ -67,28 +71,21 @@ function boardSheet() {
         if (i * spacing < h) c.fillRect(0, h - i * spacing, w, 0.8);
       }
     }
-    // Draw the trim outside the usable opening, in screen pixels, not as an optical surface.
-    const trim = c.createLinearGradient(0, 0, w, h);
-    trim.addColorStop(0, "#ffe0ad");
-    trim.addColorStop(0.48, "#bb8351");
-    trim.addColorStop(1, "#805333");
-    c.strokeStyle = trim;
-    c.lineWidth = 10;
-    c.strokeRect(-5, -5, w + 10, h + 10);
-    c.lineWidth = 1;
-    c.strokeStyle = "#ffe2b2";
-    c.strokeRect(0, 0, w, h);
+    if (!frame) {
+      c.strokeStyle = "#ffe2b2";
+      c.strokeRect(0, 0, w, h);
+    }
     c.font = "600 13px system-ui";
     c.textAlign = "center";
     c.fillStyle = "#c3e5f1";
     const mm = (v: number) => `${Number((1000 * v).toFixed(1))} mm`;
-    c.fillText(mm(width), w / 2, h + 24);
+    c.fillText(mm(width), w / 2, h + 24 + offset);
     c.save();
-    c.translate(-24, h / 2);
+    c.translate(-24 - offset, h / 2);
     c.rotate(-Math.PI / 2);
     c.fillText(mm(height), 0, 0);
     c.restore();
-    if (grid) c.fillText(`Grelha · ${step} mm`, w / 2, -18);
+    if (grid) c.fillText(`Grelha · ${step} mm`, w / 2, -18 - offset);
 
     map.needsUpdate = true;
   }
@@ -97,14 +94,14 @@ function boardSheet() {
 
 function pieceMesh(p: Piece) {
   const glass = p.type === "prism";
-  const r = p.width / Math.sqrt(12);
+  const cross = section(p),
+    r = -cross[0][1],
+    tipX = cross[2][0];
   const geometry = glass
     ? new T.BufferGeometry().setFromPoints(
-        [-p.height / 2, p.height / 2].flatMap((y) => [
-          new T.Vector3(-p.width / 2, y, -r),
-          new T.Vector3(p.width / 2, y, -r),
-          new T.Vector3(0, y, 2 * r),
-        ]),
+        [-p.height / 2, p.height / 2].flatMap((y) =>
+          cross.map(([x, z]) => new T.Vector3(x, y, z)),
+        ),
       )
     : new T.PlaneGeometry(p.width, p.height);
   if (glass)
@@ -114,8 +111,11 @@ function pieceMesh(p: Piece) {
   const color = glass ? (p.material === "F2" ? 0xc9acff : 0x81f3cb) : 0x71d7ef;
   const mesh = new T.Mesh(
     geometry,
-    new T.MeshBasicMaterial({
+    new T.MeshPhongMaterial({
       color,
+      flatShading: true,
+      shininess: 65,
+      specular: 0xe3ffff,
       side: T.DoubleSide,
       transparent: true,
       opacity: glass ? 0.28 : 0.55,
@@ -133,23 +133,27 @@ function pieceMesh(p: Piece) {
   const a = Math.min(p.width, p.height) * 0.36;
   const z = glass ? -r : 0,
     tip = z + (glass ? -a : a);
-  const apex = new T.Vector3(0, p.height / 2, 2 * r);
+  const apex = new T.Vector3(tipX, p.height / 2, 2 * r);
   const normal = new T.Vector3(0, 0, tip);
   const marks = [new T.Vector3(0, 0, z), normal];
-  if (glass) marks.push(new T.Vector3(0, -p.height / 2, 2 * r), apex);
+  if (glass) marks.push(new T.Vector3(tipX, -p.height / 2, 2 * r), apex);
   for (const x of [-a / 5, a / 5]) {
     marks.push(new T.Vector3(x, 0, 0.75 * tip + 0.25 * z), normal);
-    if (glass) marks.push(new T.Vector3(x, apex.y - a / 4, apex.z), apex);
+    if (glass)
+      marks.push(new T.Vector3(tipX + x, apex.y - a / 4, apex.z), apex);
   }
   const guide = new T.BufferGeometry().setFromPoints(marks);
-  mesh.add(
-    new T.LineSegments(guide, new T.LineBasicMaterial({ color: 0xfdf5d8 })),
+  const marksMesh = new T.LineSegments(
+    guide,
+    new T.LineBasicMaterial({ color: 0xfdf5d8 }),
   );
+  mesh.add(marksMesh);
   return {
     mesh,
     outline,
+    marksMesh,
     color,
-    shape: `${p.type}/${p.material}/${p.width}/${p.height}`,
+    shape: `${p.type}/${p.profile}/${p.material}/${p.width}/${p.height}`,
   };
 }
 
@@ -173,7 +177,13 @@ export function rig(
 ) {
   const front = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 30);
   front.position.z = 8;
-  const board = boardSheet();
+  const board = boardSheet(),
+    trim = frameMesh();
+  const keyLight = new T.DirectionalLight(0xfff1dc, 2.15),
+    fill = new T.HemisphereLight(0xfff6ed, 0x9eb9db, 1.2);
+  keyLight.position.set(-2, 3, 4);
+  scene.add(trim.group, keyLight, fill);
+  controls.minDistance = 0.05;
   const map = texture();
   const tag = new T.Sprite(
     new T.SpriteMaterial({ map, depthTest: false, depthWrite: false }),
@@ -194,14 +204,18 @@ export function rig(
   let active: ReturnType<typeof pieceMesh> | undefined;
   let press: { id: number; x: number; y: number } | undefined;
   let drag: { original: Piece; candidate?: Piece } | undefined;
-  let initialized3D = false;
+  let fitted = "";
   const view = () => (state?.front === false ? camera : front);
   function resize() {
     if (!state) return;
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
     if (!w || !h) return;
-    const { width, height } = state.project;
+    const { width: opening, height: rise, frame } = state.project;
+    const rim = frame?.rim ?? 0,
+      depth = frame?.depth ?? 0,
+      width = opening + 2 * rim,
+      height = rise + 2 * rim;
     const pixels = Math.min(
       Math.max(1, w - 100) / width,
       Math.max(1, h - 100) / height,
@@ -211,7 +225,8 @@ export function rig(
     front.top = h / (2 * pixels);
     front.bottom = -front.top;
     front.updateProjectionMatrix();
-    board.draw(state.project, pixels);
+    board.mesh.visible = state.front;
+    if (state.front) board.draw(state.project, pixels);
     gizmo.size = 480 / h;
     const unit = state.front
       ? 1 / pixels
@@ -221,13 +236,37 @@ export function rig(
       tag.material.needsUpdate = true;
     }
     tag.scale.set((map.image.width * unit) / 2, 23 * unit, 1);
-    if (!state.front && !initialized3D) {
-      initialized3D = true;
-      controls.target.set(0, 0, 0.1);
+    const fitKey = [width, height, depth, w, h].join("/");
+    if (!state.front && fitKey !== fitted) {
+      fitted = fitKey;
+      controls.target.set(0, 0, depth / 2);
+      const direction = new T.Vector3(0.56, 0.31, 1).normalize();
+      const right = new T.Vector3()
+        .crossVectors(camera.up, direction)
+        .normalize();
+      const up = new T.Vector3().crossVectors(direction, right);
+      const tan = Math.tan(T.MathUtils.degToRad(camera.fov / 2));
+      let distance = 0.06;
+      // Fit all eight outer corners, leaving space for the toolbar on small screens.
+      for (const x of [-width / 2, width / 2])
+        for (const y of [-height / 2, height / 2])
+          for (const z of [-depth / 2, depth / 2]) {
+            const v = new T.Vector3(x, y, z);
+            distance = Math.max(
+              distance,
+              v.dot(direction) +
+                Math.max(
+                  (Math.abs(v.dot(right)) * h) / Math.max(0.65 * w, w - 110),
+                  (Math.abs(v.dot(up)) * h) / Math.max(0.55 * h, h - 150),
+                ) /
+                  tan +
+                0.025,
+            );
+          }
+      controls.maxDistance = Math.max(18, distance * 1.2);
       camera.position
-        .set(0.62, 0.34, 1)
-        .normalize()
-        .multiplyScalar(Math.max(1.3, 2.1 * Math.max(height, (width * h) / w)))
+        .copy(direction)
+        .multiplyScalar(distance)
         .add(controls.target);
       controls.update();
     }
@@ -269,6 +308,7 @@ export function rig(
     }
     if (id !== null && state?.id !== id) label(id);
     state = next;
+    trim.update(project);
     controls.enabled = !flat;
     const ids = new Set(project.pieces.map((p) => p.id));
     for (const [key, item] of pieces)
@@ -278,16 +318,22 @@ export function rig(
       }
     for (const p of project.pieces) {
       let item = pieces.get(p.id);
-      if (item?.shape !== `${p.type}/${p.material}/${p.width}/${p.height}`) {
+      if (
+        item?.shape !==
+        `${p.type}/${p.profile}/${p.material}/${p.width}/${p.height}`
+      ) {
         if (item) release(item.mesh);
         item = pieceMesh(p);
         pieces.set(p.id, item);
         scene.add(item.mesh);
       }
       restore(p);
-      item.outline.material.color.set(p.id === id ? 0xffca73 : item.color);
+      item.marksMesh.visible = !next.clean;
+      item.outline.material.color.set(
+        !next.clean && p.id === id ? 0xffca73 : item.color,
+      );
     }
-    active = id === null ? undefined : pieces.get(id);
+    active = next.clean || id === null ? undefined : pieces.get(id);
     tag.visible = !!active;
     if (active) {
       tag.position.copy(active.mesh.position);
@@ -316,7 +362,7 @@ export function rig(
     }) as unknown as PointerEvent;
   }
   function down(e: PointerEvent) {
-    if (!state) return;
+    if (!state || state.clean) return;
     if (drag) {
       e.stopImmediatePropagation();
       return;
@@ -432,6 +478,32 @@ export function rig(
     update,
     resize,
     camera: view,
+    clean: () => state?.clean ?? false,
+    roomView() {
+      // Keep the whole 6 × 4 × 4.1 m room visible even on a narrow phone.
+      const d =
+        4.3 /
+        Math.sin(
+          Math.atan(
+            Math.tan(T.MathUtils.degToRad(camera.fov / 2)) *
+              Math.min(camera.aspect, 1),
+          ),
+        );
+      controls.target.set(0, 0, 1.95);
+      controls.maxDistance = Math.max(d * 1.2, 18);
+      camera.position
+        .set(0.4, 0.38, 1)
+        .normalize()
+        .multiplyScalar(d)
+        .add(controls.target);
+      controls.update();
+      schedule();
+    },
+    fit() {
+      fitted = "";
+      resize();
+      schedule();
+    },
     placement(clientX: number, clientY: number, z: number) {
       const camera = view();
       camera.updateMatrixWorld();
@@ -452,6 +524,8 @@ export function rig(
       gizmo.detach();
       helper.removeFromParent();
       gizmo.dispose();
+      trim.dispose();
+      scene.remove(keyLight, fill);
       release(board.mesh);
       release(tag);
       for (const item of pieces.values()) release(item.mesh);

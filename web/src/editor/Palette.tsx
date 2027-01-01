@@ -1,3 +1,4 @@
+import { profiles, type Profile } from "./profiles";
 import { useRef, useState } from "react";
 import { piece } from "./scene";
 import type { Piece } from "./types";
@@ -11,6 +12,7 @@ type Glass = "H-K9L" | "F2";
 type Props = {
   installed?: Piece;
   blocked: boolean;
+  changeProfile: (p: Profile) => void;
   material: (value: Glass) => void;
   place: (item: Piece, cursor?: { x: number; y: number }) => void;
 };
@@ -46,8 +48,16 @@ function Icon({ index }: { index: number }) {
     </svg>
   );
 }
-export function Palette({ installed, blocked, material, place }: Props) {
+export function Palette({
+  installed,
+  blocked,
+  material,
+  place,
+  changeProfile,
+}: Props) {
   const [preferred, choose] = useState<Glass>("H-K9L");
+  const [chosen, pick] = useState<Profile>(0);
+  const profile = installed ? (installed.profile ?? 0) : chosen;
   const selected = installed?.material ?? preferred;
   const start = useRef<{ x: number; y: number; id: number } | null>(null);
   const [ghost, move] = useState<{
@@ -75,6 +85,32 @@ export function Palette({ installed, blocked, material, place }: Props) {
           </button>
         ))}
       </div>
+      <h3>Secção do prisma</h3>
+      <div className="profiles">
+        {profiles.map(({ name, angles, apex, rise }, i) => (
+          <button
+            key={name}
+            aria-pressed={i === profile}
+            disabled={blocked}
+            onClick={() => {
+              pick(i as Profile);
+              if (installed && profile !== i) changeProfile(i as Profile);
+            }}
+          >
+            <svg viewBox="0 0 64 40" aria-hidden="true">
+              <path
+                d={`M12 38 L${32 + 40 * apex} ${38 - 40 * rise} L52 38Z`}
+                fill="currentColor"
+                fillOpacity=".24"
+                stroke="currentColor"
+                strokeWidth="1.5"
+              />
+            </svg>
+            {name}
+            <span>{angles}</span>
+          </button>
+        ))}
+      </div>
       <h3>Peças</h3>
       <p className="hint">Arrasta para a moldura ou toca para inserir.</p>
       <div className="catalog" data-glass={selected}>
@@ -82,6 +118,7 @@ export function Palette({ installed, blocked, material, place }: Props) {
           const prism = index !== 3;
           const item: Piece = {
             ...piece(0, prism),
+            ...(prism ? { profile } : {}),
             name: prism ? "Prisma " + name : name,
             width: w / 1000,
             height: h / 1000,
@@ -150,7 +187,7 @@ export function Palette({ installed, blocked, material, place }: Props) {
       <p className="hint">
         {installed
           ? "Um prisma por moldura. Remove-o para escolher outro."
-          : "Prismas equiláteros · lado × comprimento."}
+          : "Prismas · base × comprimento."}
       </p>
     </>
   );

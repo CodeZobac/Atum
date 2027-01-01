@@ -32,3 +32,43 @@ it("orients the local reflecting surface toward +X at 45 degrees", () => {
   expect(n.x).toBeCloseTo(Math.SQRT1_2, 6);
   expect(new Vector3(0, 0, -1).reflect(n).x).toBeCloseTo(1, 7);
 });
+
+import { blank, piece } from "./scene";
+import { vertices } from "./model";
+it("maps the three cross sections to the engine and keeps the mounting point at the centroid", () => {
+  for (const profile of [0, 1, 2] as const) {
+    const item = { ...piece(1, true), profile };
+    const pts = vertices(item);
+    const angle = pts[1]
+      .clone()
+      .sub(pts[0])
+      .angleTo(pts[2].clone().sub(pts[0]));
+    expect((angle * 180) / Math.PI).toBeCloseTo([60, 45, 30][profile], 8);
+    expect(
+      pts
+        .reduce((v, p) => v.add(p), new Vector3())
+        .divideScalar(6)
+        .distanceTo(new Vector3(...item.position)),
+    ).toBeLessThan(1e-10);
+    const p = parse(JSON.stringify({ ...blank, pieces: [item] }));
+    expect(recordsFor(p.pieces).shape[11] ?? 0).toBe(profile);
+  }
+});
+it("checks trim dimensions, profile codes and protrusion without breaking flat projects", () => {
+  expect(validate(blank)).toEqual([]);
+  expect(validate({ ...blank, pieces: [piece(1)] })[0]).toMatch(/ultrapassa/);
+  expect(parse(JSON.stringify(example))).toEqual(example);
+  for (const frame of [
+    { rim: -1, depth: 0.01 },
+    { rim: 4, depth: 0.05 },
+    { rim: 0.03, depth: 0 },
+    null,
+  ])
+    expect(() => parse(JSON.stringify({ ...blank, frame }))).toThrow();
+  for (const profile of [-1, 3, 0.5, "2"])
+    expect(() =>
+      parse(
+        JSON.stringify({ ...blank, pieces: [{ ...piece(1, true), profile }] }),
+      ),
+    ).toThrow();
+});

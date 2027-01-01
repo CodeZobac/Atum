@@ -66,7 +66,7 @@ export async function editor(page) {
   await frame();
   await page.mouse.click(555, 475);
   await page.getByText("Medidas e posição").click();
-  await input("Lado mm").waitFor();
+  await input("Base mm").waitFor();
   assert(await button("Prisma Mini").isDisabled());
   await click("#1 Espelho");
   await page.getByText("Medidas e posição").click();
@@ -172,6 +172,8 @@ export async function palette(page) {
     await box.press("Enter");
     await ready();
   }
+  await click("Frente");
+  await page.getByRole("button", { name: /Escaleno/ }).click();
   const tile = page.getByLabel("Prisma Clássico");
   const drop = (x, y) =>
     tile.dragTo(page.locator("canvas"), { targetPosition: { x, y } });
@@ -181,10 +183,30 @@ export async function palette(page) {
   await drop(365, 400);
   await ready();
   assert(await tile.isDisabled());
+  await page.getByRole("button", { name: /Retângulo/ }).click();
+  await ready();
   await click("F2 Mais dispersão");
   await ready();
   await click("Ver luz");
   await ready();
+  const depth = page.getByLabel("Profundidade (mm)");
+  await depth.fill("10");
+  await depth.press("Enter");
+  await ready();
+  await page.locator(".clearance").waitFor();
+  await click("Desfazer");
+  await ready();
+  assert.equal(await depth.inputValue(), "60");
+  const calculations = () =>
+    page
+      .locator("canvas")
+      .evaluate((c) => JSON.parse(c.dataset.stats).calculations);
+  const before = await calculations();
+  await click("Resultado");
+  await click("Ver sala");
+  await click("Enquadrar moldura");
+  await click("Voltar à edição");
+  assert.equal(await calculations(), before);
   await click("Ficha");
   const event = page.waitForEvent("download");
   await click("Guardar JSON");
@@ -194,9 +216,11 @@ export async function palette(page) {
   assert.equal(frame.pieces.length, 1);
   const [part] = frame.pieces;
   assert.equal(part.material, "F2");
+  assert.equal(part.profile, 1);
+  assert.deepEqual(frame.frame, { rim: 0.022, depth: 0.06 });
   assert.equal(part.width, 0.05);
   assert.equal(part.height, 0.1);
-  assert(Math.abs(part.position[0] + (100 * 0.8) / 830) < 0.001);
+  assert(Math.abs(part.position[0] + (100 * 0.844) / 830) < 0.001);
   assert.equal(frame.light.beams, true);
   await click("← Editar");
   await click("Remover");

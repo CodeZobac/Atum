@@ -279,3 +279,47 @@
     padding: 4px;
   }
 }
+.workshop .profiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+.workshop .profiles button {
+  font-size: 12px;
+  padding: 5px 1px 8px;
+}
+.workshop .profiles svg {
+  margin: 0 auto 5px;
+  width: 61px;
+  color: #9ddedb;
+}
+.workshop .profiles span {
+  font-size: 10px;
+}
+.workshop .dimensions {
+  row-gap: 8px;
+}
+.workshop .clearance {
+  color: #ffd39a;
+  font-size: 13px;
+  margin-top: 6px;
+}
+.workshop .tools .inspect {
+  color: #ffdda7;
+  border-color: #b38650;
+}
+.workshop .tools .inspect[aria-pressed="true"] {
+  color: #182431;
+  background: #ffdda7;
+}
+.workshop [hidden] {
+  display: none;
+}
+.workshop .summaryLight {
+  padding: 10px 12px;
+  background: #1a3441;
+  color: #c7eeee;
+  font-size: 13px;
+  line-height: 1.6;
+  border-radius: 6px;
+}

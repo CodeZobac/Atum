@@ -52,5 +52,45 @@ pub fn nearest(ray: Ray, room: &Room, mirrors: &[Quad]) -> Option<Hit> {
             }
         }
     }
+    if let Some(f) = room.frame {
+        // An open rectangular sleeve: two annular ends and eight side planes.
+        // No extra triangle meshes, allocations or reflection branches per ray.
+        let (x, y) = (f.x + f.rim, f.y + f.rim);
+        let mut plane = |axis: usize, level: f64, inside: &dyn Fn(V) -> bool| {
+            let v = ray.direction[axis];
+            if v == 0. {
+                return;
+            }
+            let t = (level - ray.origin[axis]) / v;
+            if t <= 1e-5 || !t.is_finite() || best.as_ref().is_some_and(|h| h.t <= t) {
+                return;
+            }
+            let point = ray.origin + t * ray.direction;
+            if (axis == 2 || point.z >= 0.) && inside(point.abs()) {
+                best = Some(Hit {
+                    t,
+                    point,
+                    normal: -v.signum() * V::AXES[axis],
+                    surface_id: WALL_BASE + 6,
+                    kind: Kind::Frame,
+                    triangle: 0,
+                });
+            }
+        };
+        for z in [0., f.depth] {
+            plane(2, z, &|p| {
+                p.x <= x && p.y <= y && (p.x >= f.x || p.y >= f.y)
+            });
+        }
+        // Unlike x/y, z is not symmetric about zero.
+        for sign in [-1., 1.] {
+            for (level, extent) in [(x, y), (f.x, f.y)] {
+                plane(0, sign * level, &|p| p.y <= extent && p.z <= f.depth);
+            }
+            for (level, extent) in [(y, x), (f.y, f.x)] {
+                plane(1, sign * level, &|p| p.x <= extent && p.z <= f.depth);
+            }
+        }
+    }
     best
 }

@@ -1,3 +1,4 @@
+import { profiles } from "./profiles";
 import { Quaternion, Vector3 } from "three";
 import type { Project, Piece } from "./types";
 import type { Result } from "../render/studio";
@@ -71,7 +72,7 @@ function Drawing({
 }: Group & { side?: boolean }) {
   const { width, height } = project;
   const depth = Math.max(
-    0,
+    project.frame?.depth ?? 0,
     ...pieces.flatMap((p) => vertices(p).map((v) => v.z)),
   );
   const span = side ? depth : width,
@@ -103,7 +104,19 @@ function Drawing({
       </text>
       <g transform={`translate(${x0} ${y0})`} fill="none" stroke="#526675">
         {side ? (
-          <path d={`M0 0V${-h}`} strokeWidth="3" />
+          <>
+            {project.frame && (
+              <rect
+                y={-h}
+                width={project.frame.depth * scale}
+                height={h}
+                fill="#b87a38"
+                fillOpacity=".1"
+                strokeDasharray="4 2"
+              />
+            )}
+            <path d={`M0 0V${-h}`} strokeWidth="3" />
+          </>
         ) : (
           <rect y={-h} width={w} height={h} />
         )}
@@ -201,8 +214,10 @@ function Parts({ project, pieces }: Group) {
       </div>
       <p>
         <b>O</b> · Canto inferior esquerdo da frente. +X à direita, +Y acima, +Z
-        para a divisão. Quadro em Z = 0, só de referência; parede traseira em
-        −100 mm. Lateral: profundidade máxima dos vértices desta folha.
+        para a divisão. Z = 0 na traseira; parede a −100 mm.{" "}
+        {project.frame
+          ? `Aro ${length(project.frame.rim)} × ${length(project.frame.depth)} mm (largura × profundidade). Exterior ${length(project.width + 2 * project.frame.rim)} × ${length(project.height + 2 * project.frame.rim)} mm.`
+          : "Sem aro."}
       </p>
       <p>
         <b className="at-face">Seta ocre</b> · Normal da frente refletora (+Z
@@ -250,6 +265,12 @@ function Parts({ project, pieces }: Group) {
                   </b>
                   <br />
                   {mirror ? "Espelho" : "Prisma"} · {material[p.material]}
+                  {!mirror && (
+                    <>
+                      <br />
+                      {profiles[p.profile ?? 0].angles}
+                    </>
+                  )}
                   {mirror && (
                     <>
                       <br />ρ = {fmt(p.rho, 4)}
@@ -257,7 +278,7 @@ function Parts({ project, pieces }: Group) {
                   )}
                 </td>
                 <td>
-                  {mirror ? "Larg. × altura" : "Lado × extr."}
+                  {mirror ? "Larg. × altura" : "Base × extr."}
                   <br />
                   {length(p.width)} × {length(p.height)}
                   <br />
@@ -352,7 +373,7 @@ function Lighting({ project, result }: { project: Project; result: Result }) {
         {length(l.apertureHeight)} mm · centro ({length(l.wx)}; {length(l.wy)};
         4000,0) mm face ao centro do quadro.
       </p>
-      <div className="at-rule">Traçado · contrato v4</div>
+      <div className="at-rule">Traçado · contrato v5</div>
       <p>
         {l.count} raios pedidos · {result.sources} emitidos · limite {l.limit} ·{" "}
         {result.count} segmentos · {result.hits} impactos · {result.reflections}{" "}

@@ -116,7 +116,7 @@ export type Result = {
   limits: number;
   cutoffs: number;
 };
-type Settings = typeof initial & { pieces?: Piece[] };
+type Settings = typeof initial & { pieces?: Piece[]; sleeve?: Float32Array };
 function geometry(data: T.InstancedInterleavedBuffer) {
   const g = new T.InstancedBufferGeometry();
   g.setAttribute(
@@ -293,12 +293,23 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
   const empty = new Float32Array();
   let editor: ReturnType<typeof rig> | undefined;
   function records(p: Settings) {
-    return recordsFor(p.pieces ?? fromLab(p).pieces);
+    return {
+      ...recordsFor(p.pieces ?? fromLab(p).pieces),
+      sleeve: p.sleeve ?? empty,
+    };
   }
-  let active = { input: empty, shape: empty };
+  let active: ReturnType<typeof records> = {
+    input: empty,
+    shape: empty,
+    sleeve: empty,
+  };
   function apply(next: typeof active) {
     const differs = (a: Float32Array, b: Float32Array) =>
       a.length !== b.length || a.some((v, i) => v !== b[i]);
+    if (differs(active.sleeve, next.sleeve)) {
+      engine.set_frame(next.sleeve);
+      active.sleeve = next.sleeve;
+    }
     if (differs(active.input, next.input)) {
       if (active.shape.length) {
         engine.set_prisms(empty);
@@ -460,10 +471,16 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
       bind();
       stats.views = cache.revisions;
     }
+    const clean = editor?.clean() ?? false;
+    grid.visible = !editor;
+    room.visible =
+      !editor || (clean && camera.position.distanceTo(controls.target) > 4);
     if (last) {
-      beams.visible = last.beams && stats.count > 0;
-      projection.spots.visible = last.spots && stats.hits > 0;
-      arrow.visible = last.beams && stats.sun?.state === "Daylight";
+      emitter.visible = !editor && !last.solar;
+      aperture.visible = !editor && last.solar;
+      beams.visible = !clean && last.beams && stats.count > 0;
+      projection.spots.visible = (clean || last.spots) && stats.hits > 0;
+      arrow.visible = !editor && last.beams && stats.sun?.state === "Daylight";
       material.uniforms.exposure.value = last.exposure;
       const u = projection.spots.material.uniforms;
       u.radius.value = last.radius;
@@ -495,6 +512,12 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
   return {
     placement(x: number, y: number, z: number) {
       return editor?.placement(x, y, z);
+    },
+    roomView() {
+      editor?.roomView();
+    },
+    fit() {
+      editor?.fit();
     },
     configure(state: RigState) {
       editor ??= rig(scene, camera, controls, canvas, schedule);

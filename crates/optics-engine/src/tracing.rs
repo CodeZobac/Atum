@@ -65,6 +65,9 @@ impl Output<'_> {
             data[s.segments * STRIDE..(s.segments + 1) * STRIDE].copy_from_slice(&beam);
         }
         s.segments += 1;
+        if h.kind == Kind::Frame {
+            s.light.absorption += power;
+        }
         if h.kind == Kind::Wall {
             let face = (h.surface_id - WALL_BASE) as usize;
             if let Some((_, hits)) = &mut self.buffers {

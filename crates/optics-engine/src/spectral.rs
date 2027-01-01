@@ -144,7 +144,7 @@ impl Scene<'_> {
                 }
                 output.leg(&mut s, i, p.ray, &h, p.band, p.power)?;
                 match h.kind {
-                    Kind::Wall => continue,
+                    Kind::Wall | Kind::Frame => continue,
                     Kind::Mirror(_) if d.dot(h.normal) >= 0. => {
                         s.backs += 1;
                         s.light.back += p.power;

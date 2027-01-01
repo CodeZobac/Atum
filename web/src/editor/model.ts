@@ -1,3 +1,4 @@
+import { section, profiles } from "./profiles";
 import { Euler, Quaternion, Vector3 } from "three";
 import { solar } from "../engine/solar";
 import type { Light, Piece, Project, Vec } from "./types";
@@ -43,19 +44,14 @@ export function angles(p: Piece): Vec {
 }
 export function vertices(p: Piece): Vector3[] {
   const x = p.width / 2,
-    y = p.height / 2,
-    r = p.width / Math.sqrt(12);
+    y = p.height / 2;
   const q = rotation(p),
     c = new Vector3(...p.position);
   const point = (a: number, b: number, d: number) =>
     new Vector3(a, b, d).applyQuaternion(q).add(c);
   if (p.type === "mirror")
     return [point(-x, -y, 0), point(x, -y, 0), point(x, y, 0), point(-x, y, 0)];
-  return [-y, y].flatMap((h) => [
-    point(-x, h, -r),
-    point(x, h, -r),
-    point(0, h, 2 * r),
-  ]);
+  return [-y, y].flatMap((h) => section(p).map(([x, z]) => point(x, h, z)));
 }
 
 function shape(p: Piece) {
@@ -67,10 +63,11 @@ function shape(p: Piece) {
     normals = [z];
   if (p.type === "prism") {
     normals.push(y);
-    for (const sign of [-1, 1]) {
-      const side = new Vector3(sign / 2, 0, Math.sqrt(3) / 2).applyQuaternion(
-        q,
-      );
+    const [left, right, tip] = section(p);
+    for (const end of [left, right]) {
+      const side = new Vector3(tip[0] - end[0], 0, tip[1] - end[1])
+        .normalize()
+        .applyQuaternion(q);
       edges.push(side);
       normals.push(side.clone().cross(y));
     }
@@ -204,7 +201,8 @@ function checkLight(l: Light) {
 export function validate(p: Project): string[] {
   fields(
     p,
-    "version units name revision width height pieces light grid",
+    "version units name revision width height pieces light grid" +
+      (p?.frame !== undefined ? " frame" : ""),
     "Projeto",
   );
   requireValid(
@@ -221,6 +219,20 @@ export function validate(p: Project): string[] {
     positive(p.width) && positive(p.height) && p.width <= 6 && p.height <= 4,
     "Dimensões do quadro inválidas para a sala.",
   );
+  if (p.frame !== undefined) {
+    fields(p.frame, "rim depth", "Moldura");
+    const { rim, depth } = p.frame;
+    requireValid(
+      positive(rim) &&
+        positive(depth) &&
+        rim >= 0.001 &&
+        depth >= 0.001 &&
+        depth <= 1 &&
+        p.width + 2 * rim < 5.99999 &&
+        p.height + 2 * rim < 3.99999,
+      "Verifica o perfil: mínimo 1 mm, profundidade até 1 m e exterior inferior a 6 × 4 m.",
+    );
+  }
   checkLight(p.light);
   requireValid(Array.isArray(p.pieces), "Lista de peças inválida.");
   const ids = new Set<number>(),
@@ -230,7 +242,8 @@ export function validate(p: Project): string[] {
   for (const part of p.pieces) {
     fields(
       part,
-      "id name type position q width height material rho",
+      "id name type position q width height material rho" +
+        (part?.profile !== undefined ? " profile" : ""),
       `Peça na posição ${shapes.length + 1}`,
     );
     requireValid(
@@ -272,6 +285,11 @@ export function validate(p: Project): string[] {
         label + "material incompatível com espelho.",
       );
     }
+    requireValid(
+      part.profile === undefined ||
+        (part.type === "prism" && integer(part.profile, profiles.length - 1)),
+      label + "secção inválida.",
+    );
     const s = shape(part),
       margin = part.type === "prism" ? clearance : 0;
     for (const v of s.points) {
@@ -290,6 +308,22 @@ export function validate(p: Project): string[] {
           v.z < 4 - margin,
         label + "fora da margem da sala.",
       );
+    }
+    if (p.frame) {
+      const beyond = Math.max(...s.points.map((v) => v.z)) - p.frame.depth;
+      if (beyond > tolerance)
+        warnings.push(
+          `${label}ultrapassa a moldura em ${(beyond * 1000).toFixed(1)} mm.`,
+        );
+      if (margin)
+        requireValid(
+          s.points.every(
+            (v) =>
+              Math.abs(v.x) < p.width / 2 - margin &&
+              Math.abs(v.y) < p.height / 2 - margin,
+          ),
+          label + "deixa folga entre o vidro e o aro.",
+        );
     }
     for (const previous of shapes) compare(previous, s, warnings);
     shapes.push(s);
