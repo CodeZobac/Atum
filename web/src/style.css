@@ -16,14 +16,14 @@ small {
 }
 h3 {
   border-top: 1px solid #26333e;
-  padding-top: 18px;
-  margin: 20px 0 10px;
+  padding-top: 10px;
+  margin: 12px 0 6px;
 }
 label {
   display: grid;
-  grid-template-columns: 33px 1fr 50px;
+  grid-template-columns: 62px 1fr 50px;
   align-items: center;
-  height: 34px;
+  height: 29px;
   font: 13px monospace;
 }
 output {

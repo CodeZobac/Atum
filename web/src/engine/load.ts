@@ -6,7 +6,7 @@ import init, {
 import { SegmentView } from "./view";
 async function start() {
   const { memory } = await init();
-  if (contract_version() !== 1 || vector_probe() !== 5)
+  if (contract_version() !== 2 || vector_probe() !== 5)
     throw Error("Incompatible optics module");
   const e = new Engine(),
     s = new SegmentView();
@@ -28,6 +28,19 @@ async function start() {
     e.generate(1);
     if (read().view !== view || view[5] !== 2)
       throw Error("WASM view not reused");
+    e.set_direction(0, 0, -1);
+    e.set_mirrors(new Float32Array([1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0.9]));
+    e.trace(1, 16);
+    const physical = read();
+    if (
+      e.capacity() !== 34000 ||
+      physical.count !== 2 ||
+      physical.view[15] !== 4 ||
+      physical.view[19] !== Math.fround(0.9) ||
+      e.reflections() !== 1 ||
+      e.walls() !== 1
+    )
+      throw Error("Physical binding mismatch");
   } finally {
     s.invalidate();
     e.free();

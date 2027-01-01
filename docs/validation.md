@@ -1,21 +1,22 @@
-# Phase 1 handoff · 2027-01-01
+# Phase 2 verification · 2027-01-01
 
-## Reproduction and observed results
+Base `main` matched `23a25e4` exactly. Tested from a source-only checkout with no target, generated bindings, dependencies or dist. Rust 1.88.0, wasm-pack 0.13.1, wasm-bindgen 0.2.100, Node 24.24.0, npm 11.21.3.
 
-Source-only checkout (git checkout-index, no generated modules, node_modules, target or dist). Toolchain already provisioned with prebuilt CLIs as pinned in README. Package caches available. All final commands below passed.
+- `cargo test --workspace`: 13 passed, including the three legacy regressions. Geometry uses 10⁻⁴ m endpoint and 10⁻⁵ direction tolerances. Coverage: walls, finite misses, front/back, nearest and ID ties, diagonal/edge, parallel, near-parallel, behind and self hits, specular angles, invalid inputs, late lattice failure, fixed pointer and deterministic replay. Opposing acrylic: 14 legs, last 0.05498; mixed: 1 → 0.90 → 0.72. Perfect mirrors at 0/1/16 bounces: 1/2/17 legs. Full frame: 340,000 active floats.
+- In `web/`: `npm ci`, `npm run wasm`, `npm test` (10 passed), `npm run typecheck`, `npm run build` passed. The view suite exercises real WebAssembly memory growth and simulated relocation/capacity changes. Startup runs both binding probes against generated WASM. No separate engine mock exists.
+- Development: `npm run dev` and `npm run check:browser -- http://localhost:5173`. Clean production build: `npm run preview -- --port 4199` and `SHOT=/tmp/final.png npm run check:browser -- http://localhost:4199 --bench`. [Captured reset frame](preview.svg) is a WebP inside SVG.
+- Both browser modes: reset yielded `(3,0,0.49999994)` and intensities 1 → 0.90. A 1 m mirror centred at Z=0 and tilted 45° extends to Z=−0.35355 m, outside the default room. Containment is enforced: the native `(3,0,0)` test moves the rear wall to −1 m; the interactive preset keeps the original room and moves the mirror to Z=0.5 m. The native head-on reference still uses Z=0.
+- Browser assertions cover clear miss, opposing acrylic, zero direction hiding results, reset, orbit and resize without retracing, stable view, termination sums and beam draw deltas. Sources 0 → 2,000 → 1 → 0 produced 0 → 3,730 → 2 → 0 instances and 0 → 1 → 1 → 0 beam draws. Empty canvas captures matched byte-for-byte and differed from both nonempty captures.
 
-- Root `cargo test --workspace`: 3 passed (reference, validation/atomic rejection, transformed grid and storage reuse).
-- `cd web`, `npm ci --no-audit --no-fund`, `npm run wasm`, `npm test` (9 passed), `npm run typecheck`, `npm run build`. The view suite uses real WebAssembly.Memory.grow and simulated pointer/capacity changes, not forced relocation in the fixed Rust allocation. Vite warned about a 695.56 kB minified JS bundle (187.55 kB gzip); WASM 27.61 kB. npm warned about transitive uuid@10.
-- `npm run dev` and `CHROMIUM=/tmp/chromium node check.mjs http://localhost:5173`; `npm run preview` and `CHROMIUM=/tmp/chromium SHOT=/tmp/atum.png node check.mjs http://localhost:4173 --bench`. Clean repeat: `npm run preview -- --port 4199` and `CHROMIUM=/tmp/chromium SHOT=/tmp/atum-clean.png npm run check:browser -- http://localhost:4199 --bench`.
-- Both modes passed startup checks for vector length, v1 reference floats, memory identity, offset and live updates through the same view. Browser sequence 0 → 2000 → 1 → 0: beam draws 0 → 1 → 1 → 0 measured by renderer call deltas. Nonempty canvas captures differed from empty; first and last empty captures were byte-identical. Orbit drag increased rendered frames without a calculation. No browser errors. See [captured frame](preview.svg), WebP encoded in SVG from the clean preview screenshot.
+## Production benchmark
 
-## Production interaction measurement
+Linux x86_64, 2 vCPUs, Playwright Chromium 141.0.7390.37, 1280 × 800, ANGLE Vulkan SwiftShader **software WebGL**. Ordinary: 2,000 sources with direction X and mirror X changing. Worst: 2,000 sources between perfect mirrors, changing mirror Z with 34,000 instances. Frame values are requestAnimationFrame intervals in ms, not GPU timings. Mean trace is wall time around the synchronous WASM trace (including preflight), averaged over actual calculations, excluding setters and rendering. Input events may coalesce or repeat a slider value.
 
-Linux x86_64 VM, 2 vCPUs (Xeon 2.90 GHz), Chromium 141.0.7390.0 headless, ANGLE SwiftShader software WebGL, 1280 × 800. Playwright sends input events to direction X and position X each animation frame with 2000 segments. Wall-clock requestAnimationFrame intervals in ms, **not** isolated Rust timings or GPU timings. No performance target assumed.
+| Scene | Seconds | Intervals | Mean | Median | p95 | Max | Calculations | Mean trace | Rebindings |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Ordinary | 30.05 | 177 | 169.77 | 133.4 | 416.7 | 733.3 | 177 | 0.506 | 0 |
+| Full capacity | 31.27 | 36 | 868.48 | 233.3 | 2983.2 | 3016.5 | 35 | 7.811 | 0 |
 
-| Run | seconds | intervals | mean | median | p95 | max | calculations | view recreations |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Initial | 31.27 | 50 | 625.3 | 566.7 | 1616.6 | 2216.7 | 50 | 0 |
-| Clean | 30.55 | 64 | 477.3 | 500.0 | 833.3 | 1766.5 | 64 | 0 |
+Both ended with one beam draw. Full capacity reported 32,000 reflections and 2,000 limit stops. Interaction was slow, especially at capacity (~1.15 fps). An earlier run before caching unchanged mirror inputs averaged 137.67 / 1322.41 ms per frame, with a worst interval of 8.05 s. High variability and different workloads preclude a direct speedup claim against Phase 1 (477.3 ms mean for 2,000 synthetic segments). No hardware GPU, mobile, Firefox or Safari validation. No deployment.
 
-The clean run averaged about 2.1 fps: visibly slow in this environment. Both ended at 2000 instances with one beam draw and one initial view. These runs establish update correctness, not smooth hardware performance. No hardware GPU, mobile device, Firefox or Safari test. No production deployment.
+Compared with Phase 1, WASM grew from 27.61 to 60.14 kB and minified JS from 695.56 to 700.79 kB. Vite still warns about the >500 kB chunk. npm warned about transitive uuid@10 and install-script policy for SWC and esbuild. No browser errors or failed final checks.

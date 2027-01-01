@@ -34,3 +34,11 @@ it.each([
     new SegmentView().read(new WebAssembly.Memory({ initial: 1 }), p, a, c),
   ).toThrow();
 });
+it("keeps a full physical allocation across count changes", () => {
+  const m = new WebAssembly.Memory({ initial: 22 }),
+    cache = new SegmentView();
+  const first = cache.read(m, 4, 340000, 34000);
+  expect(first.count).toBe(34000);
+  expect(cache.read(m, 4, 0, 34000).view).toBe(first.view);
+  expect(() => cache.read(m, 4, 0, 34001)).toThrow();
+});
