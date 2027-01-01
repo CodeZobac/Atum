@@ -1,7 +1,4 @@
-use crate::{
-    intersection::{nearest, Hit},
-    scene::*,
-};
+use crate::{intersection::Hit, scene::*};
 use glam::{DQuat, DVec3 as V};
 const EPS: f64 = 1e-5;
 pub const NM: [u16; 7] = [380, 450, 490, 530, 580, 620, 700];
@@ -44,6 +41,8 @@ pub const MESH: [[usize; 3]; 8] = [
 ];
 pub struct Prism {
     pub id: u32,
+    center: V,
+    radius_sq: f64,
     pub points: [V; 6],
     pub triangles: [Triangle; 8],
     pub normals: [V; 5],
@@ -95,6 +94,12 @@ impl Prism {
         });
         Ok(Self {
             id: a[0] as u32,
+            center,
+            radius_sq: points
+                .iter()
+                .map(|p| (*p - center).length_squared())
+                .fold(0., f64::max)
+                + 1e-12,
             points,
             triangles,
             normals,
@@ -147,8 +152,48 @@ impl Prism {
     pub fn outside(&self, p: V) -> bool {
         self.distances(p).iter().any(|d| *d > EPS)
     }
+    pub fn separated(&self, other: &Self) -> bool {
+        let apart = |axis: V| {
+            let Some(n) = axis.try_normalize() else {
+                return false;
+            };
+            let span = |p: &Self| {
+                p.points
+                    .iter()
+                    .map(|v| v.dot(n))
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), d| {
+                        (a.min(d), b.max(d))
+                    })
+            };
+            let (a, b) = span(self);
+            let (c, d) = span(other);
+            a > d + EPS || c > b + EPS
+        };
+        let edges =
+            |p: &Self| [(0, 1), (1, 2), (2, 0), (0, 3)].map(|(a, b)| p.points[a] - p.points[b]);
+        self.normals
+            .iter()
+            .chain(&other.normals)
+            .copied()
+            .any(apart)
+            || edges(self)
+                .iter()
+                .any(|a| edges(other).iter().any(|b| apart(a.cross(*b))))
+    }
+    #[cfg(test)]
     pub fn hit(&self, ray: Ray, room: &Room, mirrors: &[Quad]) -> Option<Hit> {
-        let mut best = nearest(ray, room, mirrors);
+        self.nearer(ray, crate::intersection::nearest(ray, room, mirrors))
+    }
+    pub fn nearer(&self, ray: Ray, mut best: Option<Hit>) -> Option<Hit> {
+        // Reject distant prisms before testing their eight triangles.
+        let delta = self.center - ray.origin;
+        let t = delta
+            .dot(ray.direction)
+            .max(0.)
+            .min(best.as_ref().map_or(f64::INFINITY, |h| h.t));
+        if (delta - t * ray.direction).length_squared() > self.radius_sq {
+            return best;
+        }
         for (triangle, tri) in self.triangles.iter().enumerate() {
             if let Some(t) = tri.distance(ray) {
                 if best

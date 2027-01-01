@@ -103,7 +103,7 @@ pub fn interface(d: V, n: V, from: f64, to: f64) -> (f64, Option<V>) {
 pub struct Scene<'a> {
     pub room: &'a Room,
     pub mirrors: &'a [Quad],
-    pub prism: &'a Prism,
+    pub prisms: &'a [Prism],
     pub limit: usize,
     pub budget: usize,
 }
@@ -135,13 +135,21 @@ impl Scene<'_> {
             while s.segments - start < self.budget {
                 let Some(p) = work.0.pop() else { break };
                 let d = p.ray.direction;
-                let h = self
-                    .prism
-                    .hit(p.ray, self.room, self.mirrors)
-                    .ok_or("Missing boundary")?;
-                if p.medium.is_some() && !matches!(h.kind, Kind::Glass(_)) {
-                    return Err("Missing glass exit".into());
-                }
+                let h = if let Some(id) = p.medium {
+                    // Solids cannot intersect: while in glass only its own exit is reachable.
+                    let g = self
+                        .prisms
+                        .iter()
+                        .find(|g| g.id == id)
+                        .ok_or("Unknown medium")?;
+                    g.nearer(p.ray, None).ok_or("Missing glass exit")?
+                } else {
+                    let boundary = crate::intersection::nearest(p.ray, self.room, self.mirrors);
+                    self.prisms
+                        .iter()
+                        .fold(boundary, |best, g| g.nearer(p.ray, best))
+                        .ok_or("Missing boundary")?
+                };
                 output.leg(&mut s, i, p.ray, &h, p.band, p.power)?;
                 match h.kind {
                     Kind::Wall | Kind::Frame => continue,
@@ -184,7 +192,12 @@ impl Scene<'_> {
                 let Kind::Glass(face) = h.kind else {
                     unreachable!()
                 };
-                if self.prism.edge(h.point, face) {
+                let glass = self
+                    .prisms
+                    .iter()
+                    .find(|g| g.id == h.surface_id)
+                    .ok_or("Unknown glass")?;
+                if glass.edge(h.point, face) {
                     s.light.edge += p.power;
                     s.light.edges += 1;
                     continue;
@@ -197,7 +210,7 @@ impl Scene<'_> {
                 let bands = p.band.map_or(0..7, |j| j..j + 1);
                 let incident = p.power / bands.len() as f64;
                 for j in bands {
-                    let n = self.prism.indices[j];
+                    let n = glass.indices[j];
                     let (from, to) = if entering { (1., n) } else { (n, 1.) };
                     let (r, transmit) = interface(d, normal, from, to);
                     let rp = incident * r;
@@ -226,10 +239,7 @@ impl Scene<'_> {
                                 ]
                             }
                         }
-                        work.push(
-                            child(t, tp, Some(j), entering.then_some(self.prism.id)),
-                            &mut s,
-                        )?;
+                        work.push(child(t, tp, Some(j), entering.then_some(glass.id)), &mut s)?;
                     } else {
                         s.light.tir += 1
                     }

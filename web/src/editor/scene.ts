@@ -103,7 +103,7 @@ export function recordsFor(pieces: Piece[]) {
       p.height,
       prism ? (p.material === "F2" ? 2 : 1) : p.rho,
     );
-    if (prism && p.profile) glass.push(p.profile);
+    if (prism) glass.push(p.profile ?? 0);
   }
   return { input: new Float32Array(mirrors), shape: new Float32Array(glass) };
 }

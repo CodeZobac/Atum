@@ -1,3 +1,4 @@
+import { timber } from "./finishes";
 import * as T from "three";
 import type { Project } from "./types";
 
@@ -5,7 +6,7 @@ import type { Project } from "./types";
 export function frameMesh() {
   const group = new T.Group();
   const finish = new T.MeshStandardMaterial({
-    color: 0xd69b64,
+    map: timber(),
     roughness: 0.72,
   });
   const seam = new T.LineBasicMaterial({
@@ -52,6 +53,7 @@ export function frameMesh() {
     update,
     dispose() {
       clear();
+      finish.map?.dispose();
       finish.dispose();
       seam.dispose();
       group.removeFromParent();

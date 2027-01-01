@@ -238,7 +238,7 @@ export function validate(p: Project): string[] {
   const ids = new Set<number>(),
     shapes: Shape[] = [],
     warnings: string[] = [];
-  let prism = false;
+  let prismCount = 0;
   for (const part of p.pieces) {
     fields(
       part,
@@ -268,8 +268,7 @@ export function validate(p: Project): string[] {
       label + "refletividade inválida.",
     );
     if (part.type === "prism") {
-      requireValid(!prism, label + "não é permitido um segundo prisma.");
-      prism = true;
+      requireValid(++prismCount <= 16, label + "máximo de 16 prismas.");
       requireValid(
         part.material === "H-K9L" || part.material === "F2",
         label + "material incompatível com prisma.",

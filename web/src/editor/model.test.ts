@@ -164,12 +164,12 @@ describe("Geometria", () => {
 });
 
 describe("Importação", () => {
-  it("accepts inclusive ID bounds and rejects duplicates or a second prism", () => {
+  it("accepts inclusive ID bounds and rejects duplicates or overlapping prisms", () => {
     expect(
       validate(board(mirror(0), mirror(2 ** 24, { position: [0.2, 0, 0.2] }))),
     ).toEqual([]);
     expect(() => validate(board(mirror(), glass(1)))).toThrow(/duplicado/);
-    expect(() => validate(board(glass(), glass(3)))).toThrow(/segundo prisma/);
+    expect(() => validate(board(glass(), glass(3)))).toThrow(/colisão/);
   });
   it("rejects malformed JSON, wrong field types, missing or extra keys and invalid optics", () => {
     const p = board(mirror());

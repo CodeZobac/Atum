@@ -6,7 +6,7 @@ import init, {
 import { SegmentView } from "./view";
 async function start() {
   const { memory } = await init();
-  if (contract_version() !== 5 || vector_probe() !== 5)
+  if (contract_version() !== 6 || vector_probe() !== 5)
     throw Error("Incompatible optics module");
   const e = new Engine(),
     s = new SegmentView();

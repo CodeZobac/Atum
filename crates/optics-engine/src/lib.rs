@@ -13,7 +13,7 @@ const CAP: usize = 2000 * spectral::BUDGET;
 const STRIDE: usize = 10;
 #[wasm_bindgen]
 pub fn contract_version() -> u32 {
-    5
+    6
 }
 #[wasm_bindgen]
 pub fn vector_probe() -> f32 {
@@ -37,7 +37,7 @@ fn scaled<const N: usize>(mut v: [f32; N]) -> Result<[f32; N], String> {
 }
 #[wasm_bindgen]
 pub struct Engine {
-    prism: Option<prism::Prism>,
+    prisms: Vec<prism::Prism>,
     work: spectral::Work,
     room: Room,
     mirrors: Vec<Quad>,
@@ -57,7 +57,7 @@ impl Engine {
     pub fn new() -> Engine {
         Engine {
             objects: vec![],
-            prism: None,
+            prisms: Vec::new(),
             work: spectral::Work::new(),
             direction: None,
             room: Room::new(&[-3., -2., -0.1, 3., 2., 4.]).unwrap(),
@@ -93,7 +93,7 @@ impl Engine {
         }) {
             return Err("Room excludes mirror".into());
         }
-        self.validate_edit(&room, &self.mirrors, self.prism.as_ref(), self.source)?;
+        self.validate_edit(&room, &self.mirrors, &self.prisms, self.source)?;
         self.room = room;
         Ok(())
     }
@@ -102,24 +102,34 @@ impl Engine {
         if !p.is_finite() {
             return Err("Expected finite source".into());
         }
-        self.validate_edit(&self.room, &self.mirrors, self.prism.as_ref(), p)?;
+        self.validate_edit(&self.room, &self.mirrors, &self.prisms, p)?;
         self.source = p;
         Ok(())
     }
     pub fn set_mirrors(&mut self, input: &[f32]) -> Result<(), String> {
         let mirrors = self.room.mirrors(input)?;
-        self.validate_edit(&self.room, &mirrors, self.prism.as_ref(), self.source)?;
+        self.validate_edit(&self.room, &mirrors, &self.prisms, self.source)?;
         self.mirrors = mirrors;
         Ok(())
     }
     pub fn set_prisms(&mut self, input: &[f32]) -> Result<(), String> {
-        self.prism = if input.is_empty() {
-            None
-        } else {
-            let p = prism::Prism::new(input)?;
-            self.validate_edit(&self.room, &self.mirrors, Some(&p), self.source)?;
-            Some(p)
-        };
+        // A single legacy record can omit the profile. Arrays always have stride 12.
+        let stride = if input.len() == 11 { 11 } else { 12 };
+        if input.len() % stride != 0 || input.len() / stride > 16 {
+            return Err("Expected up to 16 prism records".into());
+        }
+        let mut next = input
+            .chunks_exact(stride)
+            .map(prism::Prism::new)
+            .collect::<Result<Vec<_>, _>>()?;
+        next.sort_by_key(|p| p.id);
+        for (i, g) in next.iter().enumerate() {
+            if next[..i].iter().any(|p| p.id == g.id || !p.separated(g)) {
+                return Err("Prisms overlap, touch or share ID".into());
+            }
+        }
+        self.validate_edit(&self.room, &self.mirrors, &next, self.source)?;
+        self.prisms = next;
         Ok(())
     }
     /// Only affects edit-time manual lattice constraints, never trace validation.
@@ -145,7 +155,7 @@ impl Engine {
         let sources = Sources::solar(
             &self.room,
             &self.mirrors,
-            self.prism.as_ref(),
+            &self.prisms,
             window,
             glam::DVec3::new(dx, dy, dz),
             n,
@@ -301,32 +311,33 @@ impl Engine {
         &self,
         room: &Room,
         mirrors: &[Quad],
-        prism: Option<&prism::Prism>,
+        prisms: &[prism::Prism],
         source: Vec3,
     ) -> Result<(), String> {
-        if let Some(g) = prism {
+        for g in prisms {
             g.validate(room, mirrors)?;
         }
         if !self.solar_mode {
             // As in v3, edits without glass constrain the centre, not the grid.
-            let n = if prism.is_some() {
+            let n = if !prisms.is_empty() {
                 self.manual_count
             } else {
                 0
             };
-            self.manual(source, n).validate(room, prism)?;
+            self.manual(source, n).validate(room, prisms)?;
         }
         Ok(())
     }
     fn publish(&mut self, sources: Sources, limit: usize) -> Result<(), String> {
-        sources.validate(&self.room, self.prism.as_ref())?;
-        let (room, mirrors, prism, work) = (&self.room, &self.mirrors, &self.prism, &mut self.work);
+        sources.validate(&self.room, &self.prisms)?;
+        let (room, mirrors, prisms, work) =
+            (&self.room, &self.mirrors, &self.prisms, &mut self.work);
         let mut run = |output| {
-            if let Some(prism) = prism {
+            if !prisms.is_empty() {
                 spectral::Scene {
                     room,
                     mirrors,
-                    prism,
+                    prisms,
                     limit,
                     budget: spectral::BUDGET,
                 }

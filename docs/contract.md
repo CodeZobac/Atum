@@ -1,6 +1,6 @@
-# WASM ↔ Three.js · v5
+# WASM ↔ Three.js · v6
 
-Right-handed metres, +Y up, board XY at Z=0, +Z into room. Directions describe propagation. `contract_version() = 5`, `vector_probe() = 5`. Use the memory returned by generated `init()`. The loader verifies the legacy golden record, a two-leg mirror record, a seven-entry glass probe, a solar wall record and darkness before mounting.
+Right-handed metres, +Y up, board XY at Z=0, +Z into room. Directions describe propagation. `contract_version() = 6`, `vector_probe() = 5`. Use the memory returned by generated `init()`. The loader verifies the legacy golden record, a two-leg mirror record, a seven-entry glass probe, a solar wall record and darkness before mounting.
 
 ## Solar and hit extension
 
@@ -35,7 +35,9 @@ Mirror-only maximum: 2,000 × 17 = **34,000 segments** × 10 f32 = **340,000 flo
 
 ### Glass mode
 
-`set_prisms(Float32Array)` accepts zero (remove) or one `[id,cx,cy,cz,qx,qy,qz,qw,sideLength,extrusionLength,materialId]`. Optional twelfth value: 0 (default) equilateral, 1 right isosceles, 2 right scalene. Base length s is the hypotenuse for profiles 1 and 2. The ID shares the mirror namespace. All values finite; unit quaternion within 10⁻⁵, renormalized; both lengths > 2 × 10⁻⁵ m. Grade 1 = CDGM H-K9L, 2 = SCHOTT F2. Local XZ vertices `(−s/2−d,−r),(s/2−d,−r),(2d,2r)` with `(d,r)=(0,s/√12),(0,s/6),(s/12,s/(2√12))` respectively at `Y=±extrusionLength/2`. Eight triangles, five outward normals. Viewer yaw is around Y; API supports full rotation.
+`set_prisms(Float32Array)` accepts zero (remove) or up to 16 records `[id,cx,cy,cz,qx,qy,qz,qw,sideLength,extrusionLength,materialId,profile]`. Stride is always 12 except for a single legacy 11-float record. Profile: 0 (default) equilateral, 1 right isosceles, 2 right scalene. Base length s is the hypotenuse for profiles 1 and 2. The ID shares the mirror namespace. All values finite; unit quaternion within 10⁻⁵, renormalized; both lengths > 2 × 10⁻⁵ m. Grade 1 = CDGM H-K9L, 2 = SCHOTT F2. Local XZ vertices `(−s/2−d,−r),(s/2−d,−r),(2d,2r)` with `(d,r)=(0,s/√12),(0,s/6),(s/12,s/(2√12))` respectively at `Y=±extrusionLength/2`. Eight triangles, five outward normals. Viewer yaw is around Y; API supports full rotation.
+
+Sort by ID. Reject duplicate IDs, touching or overlapping solids using face normals and pairwise edge cross products. In air, test the closest room/mirror/frame hit once and cull glass using bounding spheres before triangle tests. Inside a solid only its own exit is eligible. The wavelength survives subsequent glass entries; the refractive index comes from the current solid. The 64-leg budget applies across all interactions per source.
 
 Check room margins, separating axes against mirrors and half-space clearance of the source lattice (last successful manual count at manual edit and requested count on trace). Clearance must exceed 10⁻⁵ m. Reject rather than infer a starting medium. A hit within that tolerance of a second optical face has no unique face normal: terminate and charge **edge** power. Internal triangle diagonals are not edges. The nearer triangle wins with the same tie rules as mirrors. Wrong-way medium transitions or missed internal exits fail preflight.
 

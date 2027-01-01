@@ -1,3 +1,6 @@
+import triptych from "../../../docs/triptico.json?raw";
+import { Day } from "./Day";
+import { scanKey } from "./daylight";
 import { useEffect, useRef, useState } from "react";
 import { load } from "../engine/load";
 import { studio, initial, type Result } from "../render/studio";
@@ -81,7 +84,8 @@ export function Workshop({
     l = p.light,
     a = p.pieces.find((x) => x.id === id),
     prism = a?.type === "prism",
-    installed = p.pieces.find((x) => x.type === "prism");
+    installed = prism ? a : undefined,
+    prismCount = p.pieces.filter((x) => x.type === "prism").length;
   function accept(h: History) {
     save(h);
     pending.current = null;
@@ -309,6 +313,23 @@ export function Workshop({
             >
               {clean ? "Voltar à edição" : "Resultado"}
             </button>
+            {!clean && (
+              <button
+                disabled={blocked}
+                onClick={() => {
+                  face(false);
+                  finish(true);
+                  if (!l.solar) light({ solar: true });
+                  requestAnimationFrame(() =>
+                    document
+                      .querySelector(".workshop .day")
+                      ?.scrollIntoView({ block: "nearest" }),
+                  );
+                }}
+              >
+                Dia solar
+              </button>
+            )}
             {clean && (
               <>
                 <button onClick={() => app.current?.roomView()}>
@@ -390,6 +411,19 @@ export function Workshop({
               Ficha
             </button>
           </div>
+          {!p.pieces.length && !clean && (
+            <button
+              className="exampleDay"
+              disabled={blocked}
+              onClick={() => {
+                face(false);
+                select(null);
+                submit(step(history, parse(triptych)));
+              }}
+            >
+              Experimentar Tríptico · 3 prismas
+            </button>
+          )}
           <h3>Moldura</h3>
           <div className="dimensions pair">
             {(["width", "height"] as const).map((k) => (
@@ -451,6 +485,8 @@ export function Workshop({
                 })
               }
               installed={installed}
+              count={prismCount}
+              clear={() => select(null)}
               blocked={blocked}
               place={add}
               material={(material) =>
@@ -565,7 +601,7 @@ export function Workshop({
                 </details>
                 <div className="row">
                   <button
-                    disabled={prism}
+                    disabled={blocked || (prism && prismCount >= 16)}
                     onClick={() => add({ ...a, name: a.name + " +" })}
                   >
                     Duplicar
@@ -581,13 +617,13 @@ export function Workshop({
               </fieldset>
             )}
           </div>
-          {clean && result && !blocked && (
+          {clean && result && (
             <div className="summaryLight">
-              {installed && (
+              {prismCount > 0 && (
                 <p>
                   {result.diagnostics[7] > 0
-                    ? "A luz entra no prisma."
-                    : "Nenhum raio simulado atinge o interior do prisma."}
+                    ? "A luz entra no vidro."
+                    : "Nenhum raio simulado entra nos prismas."}
                 </p>
               )}
               {result.energy[0] > 0 && (
@@ -616,6 +652,12 @@ export function Workshop({
           {l.solar && (
             <>
               <Field
+                label="Data"
+                type="date"
+                value={l.date}
+                change={(date) => light({ date })}
+              />
+              <Field
                 label="Hora local"
                 value={l.time}
                 type="time"
@@ -630,6 +672,27 @@ export function Workshop({
                 onChange={(e) => light({ time: clock(e.target.valueAsNumber) })}
               />
             </>
+          )}
+          {clean && l.solar && !sheet && (
+            <Day
+              key={scanKey(p)}
+              project={p}
+              blocked={blocked}
+              error={error}
+              seek={(minute, continuing, spot) => {
+                const next = {
+                  ...p,
+                  revision: p.revision + 1,
+                  light: { ...l, time: clock(minute) },
+                };
+                submit(
+                  continuing
+                    ? { ...history, now: next, future: [] }
+                    : step(history, next),
+                );
+                if (spot) app.current?.inspectSpot(spot);
+              }}
+            />
           )}
           <div hidden={clean}>
             <div className="row">
@@ -653,7 +716,6 @@ export function Workshop({
               ...{ count: "Raios", limit: "Interações" },
               ...(l.solar
                 ? {
-                    date: "Data",
                     zone: "Fuso",
                     latitude: "Latitude",
                     longitude: "Longitude",
@@ -697,6 +759,8 @@ export function Workshop({
                     wait(true);
                     try {
                       const project = parse(await file.text());
+                      finish(false);
+                      select(project.pieces[0]?.id ?? null);
                       submit(step(history, project));
                     } catch (e) {
                       reject(e);
@@ -713,12 +777,24 @@ export function Workshop({
             <button
               disabled={blocked}
               onClick={() => {
+                finish(false);
                 face(true);
                 select(null);
                 submit(step(history, example));
               }}
             >
               Abrir exemplo
+            </button>
+            <button
+              disabled={blocked}
+              onClick={() => {
+                face(false);
+                finish(false);
+                select(null);
+                submit(step(history, parse(triptych)));
+              }}
+            >
+              Tríptico · Lisboa
             </button>
           </details>
         </aside>

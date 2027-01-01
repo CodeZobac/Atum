@@ -31,7 +31,7 @@ impl Sources {
     pub fn solar(
         room: &Room,
         mirrors: &[Quad],
-        prism: Option<&Prism>,
+        prisms: &[Prism],
         window: &[f32],
         d: V,
         count: usize,
@@ -64,7 +64,7 @@ impl Sources {
         if mirrors
             .iter()
             .flat_map(|m| &m.triangles)
-            .chain(prism.into_iter().flat_map(|p| &p.triangles))
+            .chain(prisms.iter().flat_map(|p| &p.triangles))
             .any(|t| overlaps(t, lo, hi))
         {
             return Err("Optic inside window launch clearance".into());
@@ -131,8 +131,8 @@ impl Sources {
             ray
         })
     }
-    pub fn validate(self, room: &Room, prism: Option<&Prism>) -> Result<(), String> {
-        let valid = |p: V| room.contains(p) && prism.is_none_or(|g| g.outside(p));
+    pub fn validate(self, room: &Room, prisms: &[Prism]) -> Result<(), String> {
+        let valid = |p: V| room.contains(p) && prisms.iter().all(|g| g.outside(p));
         if self.grid.is_none() && !valid(self.ray.origin) {
             return Err("Source outside room or touching glass".into());
         }

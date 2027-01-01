@@ -1,3 +1,4 @@
+import type { Spectrum } from "../editor/daylight";
 import { rig, type RigState } from "../editor/rig";
 import { fromLab, recordsFor } from "../editor/scene";
 import type { Piece } from "../editor/types";
@@ -512,6 +513,9 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
   return {
     placement(x: number, y: number, z: number) {
       return editor?.placement(x, y, z);
+    },
+    inspectSpot(spot: Spectrum) {
+      editor?.inspectSpot(spot);
     },
     roomView() {
       editor?.roomView();

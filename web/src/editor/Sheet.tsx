@@ -373,7 +373,7 @@ function Lighting({ project, result }: { project: Project; result: Result }) {
         {length(l.apertureHeight)} mm · centro ({length(l.wx)}; {length(l.wy)};
         4000,0) mm face ao centro do quadro.
       </p>
-      <div className="at-rule">Traçado · contrato v5</div>
+      <div className="at-rule">Traçado · contrato v6</div>
       <p>
         {l.count} raios pedidos · {result.sources} emitidos · limite {l.limit} ·{" "}
         {result.count} segmentos · {result.hits} impactos · {result.reflections}{" "}

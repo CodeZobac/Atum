@@ -8,6 +8,10 @@ Run at the repository root. Open the **Local** URL printed by Vite, which opens 
 
 [Workshop file](docs/oficina.json) · [A4 example](docs/oficina.pdf) · [Front](docs/front.svg) · [3D](docs/inspection.svg) · [Mounting convention](docs/workshop.md) · [Validation](docs/validation.md)
 
+## Explore a day
+
+Choose **Experimentar Tríptico · 3 prismas → Dia solar → Analisar o dia inteiro**. Click a predicted interval to inspect its strongest sampled spread or play the day at 5, 15 or 30 minutes per frame. [Sample JSON](docs/triptico.json) · [Method and caveats](docs/workshop.md#dia-solar). Up to 16 glass solids can exchange rays through air and mirrors. The example uses Lisbon on 21 December 2027, not your actual window or room.
+
 ## Local setup
 
 Use a POSIX shell (Linux, macOS or WSL), Make, a native C toolchain and linker (`cc`, e.g. GCC or Xcode Command Line Tools), rustup with its cargo shim on PATH, Node 24+ with npm (tested with 11), network access for installation and a modern WebGL2 browser. Allow npm install scripts. No sudo, global npm packages or toolchain replacement. Stop with Ctrl+C.

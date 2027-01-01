@@ -323,3 +323,66 @@
   line-height: 1.6;
   border-radius: 6px;
 }
+.workshop .day {
+  margin: 14px 0;
+  font-size: 13px;
+}
+.workshop .day strong {
+  display: block;
+  margin: 12px 0 6px;
+  color: #e2edfa;
+}
+.workshop .day .event {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin: 6px 0;
+  background: #1c3442;
+  padding: 9px 12px;
+  border-left: 3px solid #daa2ff;
+}
+.workshop .day .event:hover {
+  background: #22516a;
+}
+.workshop .day .row button:first-child {
+  color: #142536;
+  background: #ffda9d;
+}
+.workshop .sunTrack {
+  height: 22px;
+  display: flex;
+  position: relative;
+  margin: 15px 0 5px;
+}
+.workshop .sunTrack i {
+  flex: 1;
+  background: #304657;
+}
+.workshop .sunTrack .lit {
+  background: #d99e57;
+}
+.workshop .sunTrack .rainbow {
+  background: linear-gradient(#ff6654, #ffee7c, #77efba, #65cfff, #b670fc);
+}
+.workshop .sunTrack b {
+  position: absolute;
+  inset-block: -4px;
+  width: 2px;
+  background: white;
+  box-shadow: 0 1px 4px #142638;
+}
+.workshop .ticks {
+  display: flex;
+  justify-content: space-between;
+}
+.workshop .newGlass {
+  margin-bottom: 9px;
+  color: #b2ecf8;
+}
+.workshop .exampleDay {
+  width: 100%;
+  padding: 9px;
+  background: linear-gradient(115deg, #20454c, #313054);
+  border-color: #476075;
+  color: #ddfaff;
+}

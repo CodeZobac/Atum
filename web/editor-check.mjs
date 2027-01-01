@@ -67,7 +67,7 @@ export async function editor(page) {
   await page.mouse.click(555, 475);
   await page.getByText("Medidas e posição").click();
   await input("Base mm").waitFor();
-  assert(await button("Prisma Mini").isDisabled());
+  assert(await button("Prisma Mini").isEnabled());
   await click("#1 Espelho");
   await page.getByText("Medidas e posição").click();
   await frame();
@@ -182,7 +182,7 @@ export async function palette(page) {
   await click("Repor");
   await drop(365, 400);
   await ready();
-  assert(await tile.isDisabled());
+  assert(await tile.isEnabled());
   await page.getByRole("button", { name: /Retângulo/ }).click();
   await ready();
   await click("F2 Mais dispersão");
@@ -232,4 +232,42 @@ export async function palette(page) {
   assert(await tile.isEnabled());
   await click("← Laboratório");
   await page.locator("canvas[data-stats]").waitFor();
+}
+
+// Run on the initial, empty frame before exercising the lab.
+export async function solarDay(page) {
+  const click = (name) =>
+    page.getByRole("button", { name, exact: true }).click();
+  const ready = () => page.locator(".workshop .primary:enabled").waitFor();
+  await ready();
+  await click("Experimentar Tríptico · 3 prismas");
+  await ready();
+  await click("Dia solar");
+  await click("Analisar o dia inteiro");
+  await page.getByText("Reproduzir dia", { exact: true }).waitFor();
+  assert.equal(await page.locator(".sunTrack i").count(), 288);
+  await page.locator(".event").filter({ hasText: "Teto" }).click();
+  await ready();
+  assert.equal(await page.getByLabel("Hora local").inputValue(), "12:05");
+  await click("Reproduzir dia");
+  await page.waitForFunction(() =>
+    document.querySelector("input[type=time]").value.startsWith("00:"),
+  );
+  await click("Pausa");
+  await ready();
+  await click("Continuar");
+  await click("Pausa");
+  await ready();
+  await click("Voltar à edição");
+  await click("Ficha");
+  assert.equal(await page.locator("tbody tr").count(), 5);
+  const event = page.waitForEvent("download");
+  await click("Guardar JSON");
+  const file = await (await event).path();
+  await click("← Editar");
+  await page.locator("input[type=file]").setInputFiles(file);
+  await ready();
+  assert.equal(await page.locator(".parts button").count(), 5);
+  await page.reload();
+  await ready();
 }

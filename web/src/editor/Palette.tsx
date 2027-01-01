@@ -11,6 +11,8 @@ const stock = [
 type Glass = "H-K9L" | "F2";
 type Props = {
   installed?: Piece;
+  count: number;
+  clear: () => void;
   blocked: boolean;
   changeProfile: (p: Profile) => void;
   material: (value: Glass) => void;
@@ -50,6 +52,8 @@ function Icon({ index }: { index: number }) {
 }
 export function Palette({
   installed,
+  count,
+  clear,
   blocked,
   material,
   place,
@@ -68,7 +72,14 @@ export function Palette({
   const dragged = useRef(false);
   return (
     <>
-      <h3>Vidro do prisma</h3>
+      <h3>
+        {installed ? `Prisma #${installed.id}` : "Novo prisma"} · {count}/16
+      </h3>
+      {installed && (
+        <button className="newGlass" onClick={clear}>
+          + Preparar outro prisma
+        </button>
+      )}
       <div className="pair glass">
         {(["H-K9L", "F2"] as const).map((g, i) => (
           <button
@@ -128,7 +139,7 @@ export function Palette({
           return (
             <button
               key={name}
-              disabled={blocked || (prism && !!installed)}
+              disabled={blocked || (prism && count >= 16)}
               aria-label={prism ? `Prisma ${name}` : "+ Espelho"}
               onPointerDown={(e) => {
                 if (!e.isPrimary || e.button !== 0) return;
@@ -186,7 +197,7 @@ export function Palette({
       )}
       <p className="hint">
         {installed
-          ? "Um prisma por moldura. Remove-o para escolher outro."
+          ? "O vidro e a secção alteram a seleção. Arrasta outra peça para a adicionar."
           : "Prismas · base × comprimento."}
       </p>
     </>

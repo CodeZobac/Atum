@@ -1,3 +1,5 @@
+import type { Spectrum } from "../editor/daylight";
+import { finish as surfaceFinish } from "./finishes";
 import { frameMesh } from "./frame";
 import { section } from "./profiles";
 import * as T from "three";
@@ -109,19 +111,7 @@ function pieceMesh(p: Piece) {
       0, 1, 2, 3, 5, 4, 0, 3, 4, 0, 4, 1, 1, 4, 5, 1, 5, 2, 2, 5, 3, 2, 3, 0,
     ]);
   const color = glass ? (p.material === "F2" ? 0xc9acff : 0x81f3cb) : 0x71d7ef;
-  const mesh = new T.Mesh(
-    geometry,
-    new T.MeshPhongMaterial({
-      color,
-      flatShading: true,
-      shininess: 65,
-      specular: 0xe3ffff,
-      side: T.DoubleSide,
-      transparent: true,
-      opacity: glass ? 0.28 : 0.55,
-      depthWrite: false,
-    }),
-  );
+  const mesh = new T.Mesh(geometry, surfaceFinish(p));
   mesh.userData.id = p.id;
   const outline = new T.LineSegments(
     new T.EdgesGeometry(geometry),
@@ -153,7 +143,7 @@ function pieceMesh(p: Piece) {
     outline,
     marksMesh,
     color,
-    shape: `${p.type}/${p.profile}/${p.material}/${p.width}/${p.height}`,
+    shape: `${p.type}/${p.profile}/${p.rho}/${p.material}/${p.width}/${p.height}`,
   };
 }
 
@@ -320,7 +310,7 @@ export function rig(
       let item = pieces.get(p.id);
       if (
         item?.shape !==
-        `${p.type}/${p.profile}/${p.material}/${p.width}/${p.height}`
+        `${p.type}/${p.profile}/${p.rho}/${p.material}/${p.width}/${p.height}`
       ) {
         if (item) release(item.mesh);
         item = pieceMesh(p);
@@ -328,6 +318,7 @@ export function rig(
         scene.add(item.mesh);
       }
       restore(p);
+      item.outline.material.opacity = next.clean ? 0.36 : 0.85;
       item.marksMesh.visible = !next.clean;
       item.outline.material.color.set(
         !next.clean && p.id === id ? 0xffca73 : item.color,
@@ -479,6 +470,22 @@ export function rig(
     resize,
     camera: view,
     clean: () => state?.clean ?? false,
+    inspectSpot({ center, face, span }: Spectrum) {
+      const inward = new T.Vector3().setComponent(
+        Math.floor(face / 2),
+        face % 2 ? -1 : 1,
+      );
+      controls.target.fromArray(center);
+      camera.position
+        .copy(controls.target)
+        .addScaledVector(
+          inward,
+          Math.max(0.55, (span * 2.6) / Math.min(1, camera.aspect)),
+        );
+      if (Math.abs(inward.y) === 1) camera.position.z += 0.001;
+      controls.update();
+      schedule();
+    },
     roomView() {
       // Keep the whole 6 × 4 × 4.1 m room visible even on a narrow phone.
       const d =
