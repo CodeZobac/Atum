@@ -1,0 +1,34 @@
+{
+  "name": "atum-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "wasm": "cd .. && wasm-pack build crates/optics-engine --target web --out-dir ../../web/src/generated/optics",
+    "dev": "npm run wasm && vite",
+    "build": "npm run wasm && npm run typecheck && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check:browser": "node check.mjs"
+  },
+  "dependencies": {
+    "react": "19.1.1",
+    "react-dom": "19.1.1",
+    "three": "0.179.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.1.10",
+    "@types/react-dom": "19.1.9",
+    "@types/three": "0.179.0",
+    "@vitejs/plugin-react": "4.7.0",
+    "vite": "7.3.2",
+    "typescript": "5.9.2",
+    "tailwindcss": "3.4.17",
+    "postcss": "8.5.6",
+    "autoprefixer": "10.4.21",
+    "vite-plugin-wasm": "3.5.0",
+    "vite-plugin-top-level-await": "1.6.0",
+    "vitest": "4.0.18",
+    "playwright": "1.56.1"
+  }
+}
