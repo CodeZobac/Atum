@@ -1,3 +1,5 @@
+import { measure, spacing, type Measurement } from "../editor/spectrum";
+import { opticalLayer } from "./opticalLayer";
 import type { Spectrum } from "../editor/daylight";
 import { rig, type RigState } from "../editor/rig";
 import { fromLab, recordsFor } from "../editor/scene";
@@ -103,6 +105,8 @@ export const solarPresets = {
   },
 };
 export type Result = {
+  spectrum?: Measurement;
+  kernel?: number;
   sun: ReturnType<typeof solar> | null;
   energy: number[];
   hits: number;
@@ -252,7 +256,10 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
   let data: T.InstancedInterleavedBuffer | undefined;
   engine.set_room(bounds);
   engine.set_source(...emitter.position.toArray());
+  const layer = opticalLayer(renderer, scene, [beams, projection.spots]);
   const stats = {
+    spectrum: undefined as Measurement | undefined,
+    kernel: 0,
     sun: null as Result["sun"],
     energy: [] as number[],
     hits: 0,
@@ -351,6 +358,15 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
     const elapsed = performance.now() - start;
     stats.diagnostics = Array.from(engine.diagnostics());
     stats.energy = Array.from(engine.energy());
+    const arrivals = new Float32Array(
+      module.memory.buffer,
+      engine.hit_ptr_bytes(),
+      engine.hit_active_floats(),
+    );
+    stats.spectrum = p.grade
+      ? measure(arrivals, stats.energy[0] / Math.max(1, engine.sources()))
+      : undefined;
+    stats.kernel = p.led ? spacing(arrivals, engine.sources()) : 0;
     stats.sun = sun;
     stats.grade = p.grade;
     emitter.visible = !sun;
@@ -490,14 +506,19 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
       beams.visible = !clean && last.beams && stats.count > 0;
       projection.spots.visible = (clean || last.spots) && stats.hits > 0;
       arrow.visible = !editor && last.beams && stats.sun?.state === "Daylight";
-      material.uniforms.exposure.value = last.exposure;
+      material.uniforms.exposure.value = last.exposure * (last.led ? 45 : 1);
       const u = projection.spots.material.uniforms;
-      u.radius.value = last.radius;
-      u.exposure.value = last.exposure;
+      u.radius.value = last.led
+        ? Math.min(last.radius, stats.kernel)
+        : last.radius;
+      u.exposure.value = last.exposure * (last.led ? 0.22 : 1);
     }
     stats.draws = stats.hitDraws = 0;
     const start = performance.now();
-    renderer.render(scene, editor?.camera() ?? camera);
+    layer.draw(
+      editor?.camera() ?? camera,
+      !!(editor && last?.led && (beams.visible || projection.spots.visible)),
+    );
     stats.renderMs = performance.now() - start;
     stats.frames++;
     canvas.dataset.stats = JSON.stringify(stats);
@@ -593,6 +614,7 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
       frame.material.dispose();
       beams.geometry.dispose();
       material.dispose();
+      layer.dispose();
       projection.dispose();
       aperture.material.dispose();
       arrow.dispose();

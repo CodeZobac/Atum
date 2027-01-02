@@ -1,3 +1,4 @@
+import { validAim } from "./rainbow";
 import { follow, box, modules, fitLED, pack } from "./led";
 import { section, profiles } from "./profiles";
 import { Euler, Quaternion, Vector3 } from "three";
@@ -257,6 +258,7 @@ function checkProject(p: Project, legacy = false): string[] {
     fields(
       led,
       "enabled axis y z diameter focal gap emitter" +
+        (led?.sweet !== undefined ? " sweet" : "") +
         (led?.inset !== undefined ? " inset" : "") +
         (led?.horizontal !== undefined ? " horizontal" : "") +
         (led?.pan !== undefined ? " pan" : "") +
@@ -269,6 +271,8 @@ function checkProject(p: Project, legacy = false): string[] {
     requireValid(
       typeof enabled === "boolean" &&
         enabled === p.led?.enabled &&
+        (led.sweet === undefined ||
+          (validAim(led.sweet) && !!led.via?.length)) &&
         (led.horizontal === undefined || typeof led.horizontal === "boolean") &&
         (led.via === undefined ||
           (led.targetId !== undefined &&

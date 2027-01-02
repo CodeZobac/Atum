@@ -36,6 +36,7 @@ export type Light = Pick<
   | "exposure"
 >;
 export type LED = {
+  sweet?: import("./rainbow").Aim;
   horizontal?: boolean;
   targetId?: number;
   via?: number[];

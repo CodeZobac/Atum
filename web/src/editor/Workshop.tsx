@@ -1,3 +1,5 @@
+import { Action } from "./Action";
+import { Rainbow } from "./Rainbow";
 import { extend, route, losses } from "./path";
 import { Quaternion, Vector3 } from "three";
 import {
@@ -106,6 +108,7 @@ export function Workshop({
     [error, fail] = useState(""),
     [result, report] = useState<Result | null>(null),
     [busy, wait] = useState(true),
+    [guide, setGuide] = useState(false),
     [sheet, show] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null),
     app = useRef<ReturnType<typeof studio> | null>(null),
@@ -421,6 +424,7 @@ export function Workshop({
     r = a ? angles(a) : null;
   return (
     <>
+      {guide && <Action p={p} close={() => setGuide(false)} />}
       <div className="workshop" hidden={sheet}>
         <section>
           <canvas aria-label="Quadro ótico" ref={canvas} />
@@ -683,7 +687,13 @@ export function Workshop({
         <aside>
           <header>
             <strong>Atum</strong>
-            <small>Oficina</small>
+            <button
+              className="actionBtn"
+              disabled={blocked}
+              onClick={() => setGuide(true)}
+            >
+              Action
+            </button>
           </header>
           <div className="row">
             <button
@@ -706,6 +716,29 @@ export function Workshop({
               Ficha
             </button>
           </div>
+          {isLED && prismCount > 0 && result && (
+            <Rainbow
+              p={p}
+              lamp={lamp}
+              blocked={blocked}
+              result={result}
+              apply={(sweet) => {
+                const next = { ...led };
+                if (sweet) next.sweet = sweet;
+                else delete next.sweet;
+                edit(pack(lamps.map((x, i) => (i === lamp ? next : x))));
+              }}
+              look={() => {
+                const m = result.spectrum;
+                if (!m) return;
+                face(false);
+                finish(true);
+                requestAnimationFrame(() =>
+                  app.current?.inspectSpot({ ...m, strength: m.power }),
+                );
+              }}
+            />
+          )}
           {!p.pieces.length && !clean && (
             <button
               className="exampleDay"
@@ -1260,7 +1293,7 @@ export function Workshop({
                   ? {}
                   : { dx: "Direção X", dy: "Direção Y", dz: "Direção Z" }),
               exposure: "Exposição",
-              radius: "Mancha m",
+              radius: isLED ? "Raio máximo m" : "Mancha m",
             }).map(([k, label]) => (
               <Field
                 key={k}

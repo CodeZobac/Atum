@@ -71,3 +71,7 @@ SHOT=/tmp/spectrum.png TIR=/tmp/reflection.png npm run check:browser -- http://l
 Use `--solar-bench` for the nine Phase 4 configurations. Set `SOLAR_SHOTS` to an existing directory for captures. Use `--bench` for the optional Phase 2 mirror benchmark. Set `CHROMIUM` to use an installed executable instead. The check uses software WebGL for reproducibility. The canvas `data-stats` attribute reports calculations, separate beam and projection draw calls, view bindings, active instances and rendered frames. React holds settings and a compact diagnostic summary, not paths. Input changes coalesce on the next animation frame; camera and resize events request redraw without retracing.
 
 [Memory contract](docs/contract.md) · [Validation and limitations](docs/validation.md)
+
+### LED spectrum and assembly guide
+
+Import [the fixed-prism example](docs/dispersion-study.json), select **Maximizar arco-íris**, then **Ver projeção**. The search tests mirror orientations without moving the LED, prism or mounts. **Action** opens a step-by-step centimetre guide with a downloadable A4 PDF. See [workshop notes](docs/workshop.md) for the coordinate convention, search constraints and display model.

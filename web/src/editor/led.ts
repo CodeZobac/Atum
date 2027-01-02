@@ -1,3 +1,4 @@
+import { targetGeometry, tune } from "./rainbow";
 import { route, steer } from "./path";
 import { Vector3 } from "three";
 import type { LED, Project, Vec } from "./types";
@@ -212,7 +213,7 @@ export function description(l: LED) {
 
 // Keep tracking in the project snapshot so a gesture and its new angles undo together.
 export function unlock(l: LED): LED {
-  const { targetId: _, via: __, ...free } = l;
+  const { targetId: _, via: __, sweet: ___, ...free } = l;
   return free;
 }
 export function follow(p: Project): Project {
@@ -224,7 +225,11 @@ export function follow(p: Project): Project {
     if (l.targetId === undefined) return l;
     const part = p.pieces.find((x) => x.id === l.targetId);
     if (!part) return unlock(l);
-    const result = l.enabled ? aimed(p, l, part.position) : l;
+    const axis = new Vector3(...part.position).sub(lens(p.width, l));
+    const aligned =
+      axis.length() > 0.12 * l.diameter &&
+      axis.normalize().distanceTo(direction(l)) < 1e-7;
+    const result = l.enabled && !aligned ? aimed(p, l, part.position) : l;
     if (l.via === undefined) return result;
     const path = [];
     for (const id of route(l)) {
@@ -235,16 +240,22 @@ export function follow(p: Project): Project {
     }
     if (l.enabled) {
       let from = lens(p.width, result);
+      const tuned =
+        l.sweet && targetGeometry(p, l) ? tune(path, from, l.sweet) : [];
       for (const [i, mirror] of path.entries()) {
         if (mirror.type !== "mirror") break;
         if (controlled.has(mirror.id))
           throw Error(`Espelho #${mirror.id} já orientado por outro percurso.`);
         controlled.add(mirror.id);
-        pieces[p.pieces.indexOf(mirror)] = steer(p, mirror, from, path[i + 1]);
+        pieces[p.pieces.indexOf(mirror)] =
+          tuned.find((x) => x.id === mirror.id) ??
+          steer(p, mirror, from, path[i + 1]);
         from = new Vector3(...mirror.position);
       }
     }
-    return { ...result, via: path.slice(1).map((x) => x.id) };
+    const tracked = { ...result, via: path.slice(1).map((x) => x.id) };
+    if (!targetGeometry(p, tracked)) delete tracked.sweet;
+    return tracked;
   });
   return { ...p, pieces: controlled.size ? pieces : p.pieces, ...pack(next) };
 }
