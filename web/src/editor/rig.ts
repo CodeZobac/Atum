@@ -1,3 +1,4 @@
+import { frontOrbit } from "./frontOrbit";
 import { ledMesh } from "./ledMesh";
 import type { Spectrum } from "../editor/daylight";
 import { finish as surfaceFinish } from "./finishes";
@@ -6,7 +7,7 @@ import { section } from "./profiles";
 import * as T from "three";
 import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
-import { follow, fitLED, modules, pack } from "./led";
+import { follow, slide, rail, origin, modules, pack } from "./led";
 import { validate, fitPiece } from "./model";
 import type { Piece, Project, LED } from "./types";
 
@@ -187,6 +188,8 @@ export function rig(
   keyLight.position.set(-2, 3, 4);
   scene.add(trim.group, keyLight, fill);
   controls.minDistance = 0.05;
+  const orbit = frontOrbit(camera, controls);
+  const { frameOrbit } = orbit;
   const map = texture();
   const tag = new T.Sprite(
     new T.SpriteMaterial({ map, depthTest: false, depthWrite: false }),
@@ -250,6 +253,7 @@ export function rig(
     tag.scale.set((map.image.width * unit) / 2, 23 * unit, 1);
     const fitKey = [width, height, depth, w, h].join("/");
     if (!state.front && fitKey !== fitted) {
+      frameOrbit(true);
       fitted = fitKey;
       controls.target.set(0, 0, depth / 2);
       const direction = new T.Vector3(0.56, 0.31, 1).normalize();
@@ -328,6 +332,10 @@ export function rig(
       cancel();
     }
     if (id !== null && state?.id !== id) label(id);
+    if (state?.clean && !next.clean) {
+      frameOrbit(true);
+      fitted = "";
+    }
     state = next;
     trim.update(project);
     panel.visible = !!project.frame;
@@ -511,11 +519,17 @@ export function rig(
         } else if (lamp !== undefined) {
           const list = modules(project),
             l = list[lamp];
-          list[lamp] = fitLED(project, {
-            ...l,
-            inset: round((l.inset ?? 0.002) + delta.x * l.axis),
-            y: round(l.y + delta.y),
-          });
+          const pivot = origin(project.width, l).add(delta);
+          list[lamp] = slide(
+            project,
+            l,
+            pivot.x,
+            pivot.y,
+            rail(direct.module ?? l),
+            state.snap,
+            start.x + delta.x,
+            start.y + delta.y,
+          );
           const next = follow({ ...project, ...pack(list) });
           validate(next);
           direct.module = list[lamp];
@@ -646,6 +660,7 @@ export function rig(
     camera: view,
     clean: () => state?.clean ?? false,
     inspectSpot({ center, face, span }: Spectrum) {
+      frameOrbit(false);
       const inward = new T.Vector3().setComponent(
         Math.floor(face / 2),
         face % 2 ? -1 : 1,
@@ -662,6 +677,7 @@ export function rig(
       schedule();
     },
     roomView() {
+      frameOrbit(true);
       // Keep the whole 6 × 4 × 4.1 m room visible even on a narrow phone.
       const d =
         4.3 /
@@ -700,6 +716,7 @@ export function rig(
       return [round(target.x), round(target.y), z] as Piece["position"];
     },
     dispose() {
+      orbit.dispose();
       events.abort();
       gizmo.removeEventListener("change", schedule);
       cancel();

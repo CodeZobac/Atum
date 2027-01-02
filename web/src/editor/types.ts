@@ -36,6 +36,7 @@ export type Light = Pick<
   | "exposure"
 >;
 export type LED = {
+  horizontal?: boolean;
   targetId?: number;
   via?: number[];
   pan?: number;

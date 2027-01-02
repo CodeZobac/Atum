@@ -10,7 +10,7 @@ Run at the repository root. Open the **Local** URL printed by Vite, which opens 
 
 ## Positioning parts
 
-Drag a part directly. In **Rodar**, drag horizontally for yaw and vertically for pitch; use the on-canvas buttons for all three axes and depth. The white back and front lip constrain the full rotated part. Oversize assets scale down to fit, including when changing frame dimensions. Review final measurements in **Ficha**. Add up to eight independent convex-lens modules with **+ Módulo LED**, drag their housings or adjust the selected module in **Luz**.
+Drag a part directly. In **Rodar**, drag horizontally for yaw and vertically for pitch; use the on-canvas buttons for all three axes and depth. The white back and front lip constrain the full rotated part. Oversize assets scale down to fit, including when changing frame dimensions. Review final measurements in **Ficha**. Add up to eight independent convex-lens modules with **+ Módulo LED**, slide their bases along the four wooden rails or choose a rail under **Luz → Montagem no aro**. The frame camera stops 80° from straight ahead in either axis.
 
 ## Explore a day
 

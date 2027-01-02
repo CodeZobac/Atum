@@ -346,7 +346,7 @@ export async function frameLimits(page) {
   await drag(465, 400, 300, 260);
   assert((await val("X mm")) > 400);
   await drag(100, 400, 70, -65);
-  assert((await val("Do aro (mm)")) > 30);
+  assert.equal(await page.getByLabel("Do aro (mm)").count(), 0);
   assert((await val("Y do centro (mm)")) > 20);
   await click("+ LED");
   assert.equal((await stats()).energy[0], 2);
@@ -527,6 +527,49 @@ export async function mirrorPath(page) {
   assert(Math.abs((await stats()).energy[6] - 0.81) < 0.0001);
   await click("Desfazer");
   assert(Math.abs((await stats()).energy[6] - 0.729) < 0.0001);
+  await page.reload();
+  await ready();
+}
+export async function woodRails(page) {
+  const ready = async () => {
+    await page.locator(".workshop .primary:enabled").waitFor();
+    await page.evaluate(
+      () =>
+        new Promise((r) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => r())),
+        ),
+    );
+  };
+  const click = async (name) => {
+    await page.getByRole("button", { name, exact: true }).click();
+    await ready();
+  };
+  const selected = async (name) =>
+    assert.equal(
+      await page
+        .getByRole("button", { name, exact: true })
+        .getAttribute("aria-pressed"),
+      "true",
+    );
+  const drag = async (x, y, u, v) => {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(u, v, { steps: 8 });
+    await page.mouse.up();
+    await ready();
+  };
+  await ready();
+  await click("Frente");
+  await drag(100, 400, 465, 400);
+  await selected("Esquerda →");
+  await drag(100, 400, 465, 136);
+  await selected("Topo");
+  await click("Base");
+  await selected("Base");
+  await click("← Direita");
+  await selected("← Direita");
+  await click("Desfazer");
+  await selected("Base");
   await page.reload();
   await ready();
 }
