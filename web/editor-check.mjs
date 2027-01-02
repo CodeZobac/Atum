@@ -573,3 +573,72 @@ export async function woodRails(page) {
   await page.reload();
   await ready();
 }
+export async function rainbowAssembly(page) {
+  const ready = async () => {
+    await page.locator(".workshop .primary:enabled").waitFor();
+    await page.evaluate(
+      () =>
+        new Promise((r) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => r())),
+        ),
+    );
+  };
+  const click = async (name) => {
+    await page.getByRole("button", { name, exact: true }).click();
+    await ready();
+  };
+  const stats = () =>
+    page.locator("canvas").evaluate((c) => JSON.parse(c.dataset.stats));
+  await ready();
+  const { fileURLToPath } = await import("node:url");
+  const { readFile } = await import("node:fs/promises");
+  const open = async (file) => {
+    await page.locator("input[type=file]").setInputFiles(file);
+    await page.locator(".rainbowTool").waitFor();
+    await ready();
+  };
+  const save = async () => {
+    await page.getByRole("button", { name: "Ficha", exact: true }).click();
+    const d = page.waitForEvent("download");
+    await page.getByText("Guardar JSON", { exact: true }).click();
+    const file = await (await d).path();
+    await click("← Editar");
+    return { file, data: JSON.parse(await readFile(file, "utf8")) };
+  };
+  await open(
+    fileURLToPath(new URL("../docs/dispersion-study.json", import.meta.url)),
+  );
+  const initial = await save();
+  const before = (await stats()).spectrum;
+  await click("Maximizar arco-íris");
+  await page.getByText(/Mira otimizada/).waitFor();
+  await ready();
+  const after = (await stats()).spectrum;
+  assert(after.score > before.score);
+  assert(after.width < after.span);
+  const next = await save();
+  assert.deepEqual(next.data.pieces[2], initial.data.pieces[2]);
+  assert.notDeepEqual(next.data.pieces[1].q, initial.data.pieces[1].q);
+  for (const [i, m] of next.data.pieces.entries()) {
+    for (const key of ["position", "width", "height"])
+      assert.deepEqual(m[key], initial.data.pieces[i][key]);
+  }
+  await click("Action");
+  const dialog = page.getByRole("dialog");
+  assert((await dialog.innerText()).includes("X 48,000"));
+  const d = page.waitForEvent("download");
+  await page.getByText("Descarregar PDF").click();
+  const pdf = await readFile(await (await d).path());
+  assert.equal(pdf.subarray(0, 4).toString(), "%PDF");
+  await page.keyboard.press("Escape");
+  await click("Desfazer");
+  assert(Math.abs((await stats()).spectrum.score - before.score) < 1e-5);
+  await page.reload();
+  await ready();
+  await open(next.file);
+  assert(Math.abs((await stats()).spectrum.score - after.score) < 1e-5);
+  await click("Ver projeção");
+  await page.getByText("Voltar à edição", { exact: true }).waitFor();
+  await page.reload();
+  await ready();
+}

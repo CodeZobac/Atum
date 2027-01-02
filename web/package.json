@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@js-temporal/polyfill": "0.5.1",
+    "pdf-lib": "1.17.1",
     "react": "19.1.1",
     "react-dom": "19.1.1",
     "suncalc": "2.1.4",
