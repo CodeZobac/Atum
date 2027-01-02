@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { modules } from "./led";
-import { targetGeometry, type Aim } from "./rainbow";
+import { searchPath, type Choice } from "./prismSearch";
 import type { Project } from "./types";
 import type { Result } from "../render/studio";
 import { faces } from "./daylight";
@@ -18,10 +18,11 @@ export function Rainbow({
   lamp: number;
   result: Result;
   blocked: boolean;
-  apply: (a?: Aim) => void;
+  apply: (a?: Choice) => void;
   look: () => void;
 }) {
-  const path = targetGeometry(p, modules(p)[lamp]);
+  const path = searchPath(p, modules(p)[lamp]);
+  const [move, allow] = useState(true);
   const d = result.diagnostics,
     m = result.spectrum;
   const [progress, set] = useState<number | null>(null),
@@ -50,7 +51,7 @@ export function Rainbow({
     }: {
       data: {
         progress?: number;
-        choice?: Aim;
+        choice?: Choice;
         error?: string;
         best?: Measurement;
         tried: number;
@@ -77,7 +78,7 @@ export function Rainbow({
       stop();
       note("Não foi possível testar os ângulos.");
     };
-    w.postMessage({ p, lamp });
+    w.postMessage({ p, lamp, move });
   }
   return (
     <div className="rainbowTool">
@@ -97,16 +98,36 @@ export function Rainbow({
         {d[9]} reflexões internas totais
         {d[10] > 0 ? " · limite de raios atingido" : ""}
       </small>
-      {modules(p)[lamp].sweet && <p>✓ Mira otimizada · prisma fixo</p>}
+      {modules(p)[lamp].sweet && <p>✓ Mira otimizada</p>}
       {path ? (
         <p>
-          LED {lamp + 1} · Prisma #{path.at(-1)!.id} fixo. Só os espelhos rodam.
+          LED {lamp + 1} · Prisma #{path.at(-1)!.id}
+          <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <input
+              style={{ width: "auto" }}
+              type="checkbox"
+              checked={move}
+              disabled={progress !== null}
+              onChange={(e) => allow(e.target.checked)}
+            />
+            Permitir mover o prisma
+          </label>
+          {move
+            ? "Rotação e deslocação até 1 cm, sem alterar dimensões."
+            : path.length > 1
+              ? "Prisma fixo. Só os espelhos rodam."
+              : "Sem espelhos para ajustar."}
         </p>
       ) : (
-        <p>Em Criar percurso, escolhe os espelhos e termina num prisma.</p>
+        <p>
+          Fixa o LED num prisma ou termina o percurso de espelhos num prisma.
+        </p>
       )}
       {progress === null ? (
-        <button disabled={blocked || !path} onClick={scan}>
+        <button
+          disabled={blocked || !path || (!move && path.length === 1)}
+          onClick={scan}
+        >
           Maximizar arco-íris
         </button>
       ) : (

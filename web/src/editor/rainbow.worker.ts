@@ -1,119 +1,149 @@
 import { load } from "../engine/load";
 import { recordsFor } from "./scene";
-import { measure, resolved } from "./spectrum";
-import { directions, follow, ledInput, modules, pack } from "./led";
-import { targetGeometry, candidates, type Aim } from "./rainbow";
-import { validate } from "./model";
+import { measure, resolved, type Measurement } from "./spectrum";
+import { directions, ledInput, modules, pack } from "./led";
+import { candidates, type Aim } from "./rainbow";
+import {
+  inside,
+  pose,
+  refine,
+  searchPath,
+  sweep,
+  type Choice,
+} from "./prismSearch";
 import type { Project } from "./types";
 self.onmessage = async ({
-  data: { p, lamp },
-}: MessageEvent<{ p: Project; lamp: number }>) => {
+  data: { p, lamp, move },
+}: MessageEvent<{ p: Project; lamp: number; move: boolean }>) => {
   try {
     const { Engine, memory } = await load(),
       e = new Engine();
     try {
       const list = modules(p),
         l = list[lamp],
-        path = targetGeometry(p, l);
+        path = searchPath(p, l);
       if (!path) throw Error("Termina o percurso num prisma.");
-      const n = Math.floor(p.light.count / list.length);
+      const prism = path.at(-1)!,
+        n = Math.floor(p.light.count / list.length);
       if (n < 8) throw Error("Usa pelo menos 8 raios por LED.");
       e.set_solar_mode(true);
       if (p.frame)
         e.set_frame(
           new Float32Array([p.width, p.height, p.frame.rim, p.frame.depth]),
         );
-      const glass = recordsFor(p.pieces).shape;
-      e.set_prisms(glass);
-      const evaluate = (project: Project, count: number) => {
+      const empty = new Float32Array();
+      function evaluate(project: Project, count: number, omit = false) {
         const single = { ...project, ...pack([modules(project)[lamp]]) };
-        e.set_mirrors(
-          recordsFor(project.pieces.filter((x) => x.type === "mirror")).input,
+        const { input, shape } = recordsFor(
+          omit
+            ? project.pieces.filter((x) => x.id !== prism.id)
+            : project.pieces,
         );
+        e.set_prisms(empty);
+        e.set_mirrors(input);
+        e.set_prisms(shape);
         e.trace_aimed(
           ledInput(single)!,
           directions(single)!,
           count,
           p.light.limit,
         );
-        const a = new Float32Array(
-          memory.buffer,
-          e.hit_ptr_bytes(),
-          e.hit_active_floats(),
+        return measure(
+          new Float32Array(
+            memory.buffer,
+            e.hit_ptr_bytes(),
+            e.hit_active_floats(),
+          ),
+          1 / count,
         );
-        return measure(a, 1 / count);
-      };
+      }
       const before = evaluate(p, n);
-      const trial = (a: Aim) => {
-        const next = follow({
-          ...p,
-          ...pack(list.map((x, i) => (lamp === i ? { ...x, sweet: a } : x))),
-        });
-        if (
-          next.pieces.some(
-            (x, i) =>
-              x.height !== p.pieces[i].height ||
-              x.width !== p.pieces[i].width ||
-              x.position !== p.pieces[i].position ||
-              (x.type === "prism" && x !== p.pieces[i]),
-          )
-        )
-          throw Error("Geometria alterada");
-        if (
-          JSON.stringify(ledInput(next)) !== JSON.stringify(ledInput(p)) ||
-          JSON.stringify(directions(next)) !== JSON.stringify(directions(p))
-        )
-          throw Error("A orientação do LED mudou.");
-        validate(next);
-        return next;
-      };
-      const options = candidates(path),
-        ranked: { a: Aim; score: number }[] = [];
-      for (const [i, a] of options.entries()) {
-        if (i % 10 === 0)
-          self.postMessage({ progress: (i / options.length) * 0.85 });
-        try {
-          const m = evaluate(trial(a), Math.min(n, 48));
-          if (m) ranked.push({ a, score: m.score });
-        } catch {
-          continue;
+      let best = before,
+        choice: Choice | undefined,
+        tried = 0;
+      const ranked: { candidate: Choice; m: Measurement }[] = [];
+      const sort = () =>
+        ranked.sort(
+          (a, b) =>
+            Number(resolved(b.m)) - Number(resolved(a.m)) ||
+            b.m.score - a.m.score,
+        );
+      function scan(options: Choice[], start: number, end: number) {
+        for (const [i, candidate] of options.entries()) {
+          if (i % 12 === 0)
+            self.postMessage({
+              progress: start + ((end - start) * i) / options.length,
+            });
+          tried++;
+          try {
+            if (move) candidate.prism = inside(p, prism, candidate.prism);
+            const next = pose(p, lamp, candidate);
+            const m = evaluate(next, Math.min(48, n));
+            if (m && m.count >= 3) ranked.push({ candidate, m });
+          } catch {
+            continue;
+          }
         }
       }
-      let best = before,
-        choice: Aim | undefined;
-      for (const { a } of ranked
-        .sort((a, b) => b.score - a.score)
-        .slice(0, 10)) {
+      const aims: (Aim | undefined)[] =
+        path.length > 1 ? candidates(path) : [undefined];
+      scan(
+        aims.map((aim) => ({ prism, aim })),
+        0,
+        move ? 0.2 : 0.9,
+      );
+      if (move) {
+        const angles = sweep(p, l, path);
+        scan(
+          angles.flatMap((prism) =>
+            [aims[0], aims[1], aims[2]]
+              .slice(0, Math.min(3, aims.length))
+              .map((aim) => ({ prism, aim })),
+          ),
+          0.2,
+          0.65,
+        );
+        const seen = new Set<string>();
+        const finalists = sort()
+          .filter(({ candidate: c }) => {
+            const key = c.prism.q.join();
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          })
+          .slice(0, 5);
+        scan(
+          finalists.flatMap(({ candidate: c }) => [
+            ...refine(c.prism).map((prism) => ({ ...c, prism })),
+            ...aims.filter((_, i) => i % 4 === 0).map((aim) => ({ ...c, aim })),
+          ]),
+          0.65,
+          0.9,
+        );
+      }
+      const finalists = sort().slice(0, 18);
+      for (const [i, { candidate }] of finalists.entries()) {
+        self.postMessage({ progress: 0.9 + (0.1 * i) / finalists.length });
         try {
-          const next = trial(a),
+          const next = pose(p, lamp, candidate),
             m = evaluate(next, n);
           if (
             !m ||
-            m.count < 3 ||
-            m.score <= (best?.score ?? 0) * 1.001 ||
-            (resolved(best) && !resolved(m))
+            !resolved(m) ||
+            (resolved(best) && m.score <= (best?.score ?? 0) * 1.001)
           )
             continue;
-          // In multi-prism scenes discard improvements independent of the chosen glass.
-          if (glass.length > 12) {
-            e.set_prisms(
-              recordsFor(p.pieces.filter((x) => x !== path.at(-1))).shape,
-            );
-            let control;
-            try {
-              control = evaluate(next, n);
-            } finally {
-              e.set_prisms(glass);
-            }
+          if (p.pieces.filter((x) => x.type === "prism").length > 1) {
+            const control = evaluate(next, n, true);
             if (control && control.score >= m.score * 0.99) continue;
           }
           best = m;
-          choice = a;
+          choice = candidate;
         } catch {
           continue;
         }
       }
-      self.postMessage({ choice, before, best, tried: options.length });
+      self.postMessage({ choice, before, best, tried });
     } finally {
       e.free();
     }

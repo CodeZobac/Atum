@@ -617,10 +617,12 @@ export async function rainbowAssembly(page) {
   assert(after.score > before.score);
   assert(after.width < after.span);
   const next = await save();
-  assert.deepEqual(next.data.pieces[2], initial.data.pieces[2]);
+  assert.notDeepEqual(next.data.pieces[2].q, initial.data.pieces[2].q);
   assert.notDeepEqual(next.data.pieces[1].q, initial.data.pieces[1].q);
   for (const [i, m] of next.data.pieces.entries()) {
-    for (const key of ["position", "width", "height"])
+    for (const key of m.type === "prism"
+      ? ["width", "height"]
+      : ["position", "width", "height"])
       assert.deepEqual(m[key], initial.data.pieces[i][key]);
   }
   await click("Action");
@@ -630,9 +632,21 @@ export async function rainbowAssembly(page) {
   await page.getByText("Descarregar PDF").click();
   const pdf = await readFile(await (await d).path());
   assert.equal(pdf.subarray(0, 4).toString(), "%PDF");
+  const tile = page.waitForEvent("download");
+  await page.getByText("Molde 1:1 · PDF").click();
+  const { PDFDocument } = await import("pdf-lib");
+  const sheets = await PDFDocument.load(
+    await readFile(await (await tile).path()),
+  );
+  assert.equal(sheets.getPageCount(), 8);
   await page.keyboard.press("Escape");
   await click("Desfazer");
   assert(Math.abs((await stats()).spectrum.score - before.score) < 1e-5);
+  await page.getByLabel("Permitir mover o prisma").uncheck();
+  await click("Maximizar arco-íris");
+  await page.getByText(/Mira otimizada/).waitFor();
+  await ready();
+  assert.deepEqual((await save()).data.pieces[2], initial.data.pieces[2]);
   await page.reload();
   await ready();
   await open(next.file);

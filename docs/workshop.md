@@ -62,11 +62,11 @@ Em **Luz**, a potência indicada é o produto das refletividades: 90%, 81%, 72,9
 
 Exemplo para **Abrir JSON**: [três reflexões](three-reflections.json), 512 raios e três espelhos de 90%.
 
-## Maximizar arco-íris sem mover o prisma
+## Maximizar arco-íris
 
-Em **Criar percurso**, escolhe um ou mais espelhos e termina num prisma. Em **Dispersão**, seleciona **Maximizar arco-íris** para o LED ativo. O ponto de mira percorre 35 posições no volume do prisma. Se houver pelo menos dois espelhos, o último recebe também cinco opções de incidência, até 175 combinações. Só rodam o último espelho e, quando necessário, o penúltimo. Não se desloca nem redimensiona nenhuma peça. O prisma mantém posição, ângulos, vidro e perfil. **Voltar ao centro** retoma o traçado nominal. **Desfazer** recupera a configuração anterior.
+Fixa um LED num prisma ou termina um percurso de espelhos num prisma. Em **Dispersão**, escolhe **Maximizar arco-íris**. Por defeito, **Permitir mover o prisma** testa rotações do prisma final, ajusta os espelhos do percurso e permite deslocar o centro do prisma até 1 cm por pesquisa. Não altera o vidro nem as dimensões e rejeita colisões e saliências. Para manter o prisma fixo, desmarca a opção antes da pesquisa: são então necessários um ou mais espelhos. **Voltar ao centro** repõe a mira central dos espelhos; **Desfazer** recupera a configuração anterior inteira.
 
-A pesquisa corre num worker com o mesmo motor WASM. Testa no máximo 48 raios por opção, verifica até dez finalistas com a amostragem configurada por LED e conserva a orientação se não encontrar uma melhoria válida. A classificação favorece potência recebida, várias amostras coerentes e separação azul-vermelho relativamente à largura das bandas. É uma pesquisa discreta, não uma garantia de ótimo global. Se apenas o LED apontar ao prisma não há espelho a ajustar. Para vários LEDs, a pesquisa isola o LED selecionado; os indicadores no editor medem a cena completa.
+A pesquisa utiliza o motor WASM num worker. Compara orientações em vários eixos, refina as mais promissoras e verifica até 18 finalistas com a amostragem configurada por LED. A classificação favorece potência recebida, várias amostras coerentes e separação azul-vermelho relativamente à largura das bandas. Se não encontrar bandas separadas que melhorem a cena, não aplica alterações. A pesquisa é discreta, não garante uma solução. Com vários LEDs, a pesquisa isola o LED escolhido; os indicadores medem a cena completa.
 
 O diagnóstico agrupa 450, 530 e 620 nm pela mesma origem e superfície, distinguindo a traseira da parede. A largura estimada soma duas vezes os desvios padrão das bandas extremas ao longo da direção de dispersão. A indicação de bandas separadas exige pelo menos três amostras e separação superior à largura e a 1 mm. O contador de reflexão interna total refere-se aos eventos simulados, não à percentagem de luz perdida. **Ver projeção** aproxima a câmara da superfície da sala.
 
@@ -75,3 +75,8 @@ O modo LED acumula as contribuições de cor separadamente do fundo e usa as pos
 ## Action · montagem em centímetros
 
 Abre **Action** para consultar os passos da revisão atual e **Descarregar PDF** para uma cópia A4 local. As cotas indicam centros, cantos, vértices e pontos de alinhamento. A origem é o canto interior inferior esquerdo, visto de frente. X cresce para a direita, Y para cima, Z do painel para a sala. A precisão escrita de 0,001 cm não é uma tolerância garantida. Confirma as folgas e os suportes reais antes de furar ou cortar. O PDF é gerado no dispositivo a partir do projeto, sem envio a um servidor.
+
+
+### Molde 1:1 em A4
+
+Em **Action → Molde 1:1 · PDF**, imprime a primeira folha a 100% (tamanho real), sem ajustar à página. Confirma que a régua mede 100 mm. As folhas têm uma zona útil de 180 × 250 mm com 15 mm comuns. A1 fica no canto superior esquerdo, A2 à sua direita, B1 por baixo. Recorta no tracejado exterior e sobrepõe as cruzes de círculo duplo. Confere a grelha de 5 cm nas duas direções. O contorno inclui o aro. E = espelho, P = prisma. As cruzes simples marcam centros óticos em projeção frontal, não furos. Usa o guia da mesma revisão para profundidades, ângulos e dimensões reais das peças.

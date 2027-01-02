@@ -74,4 +74,4 @@ Use `--solar-bench` for the nine Phase 4 configurations. Set `SOLAR_SHOTS` to an
 
 ### LED spectrum and assembly guide
 
-Import [the fixed-prism example](docs/dispersion-study.json), select **Maximizar arco-íris**, then **Ver projeção**. The search tests mirror orientations without moving the LED, prism or mounts. **Action** opens a step-by-step centimetre guide with a downloadable A4 PDF. See [workshop notes](docs/workshop.md) for the coordinate convention, search constraints and display model.
+Import [the fixed-prism example](docs/dispersion-study.json), select **Maximizar arco-íris**, then **Ver projeção**. The search can rotate and shift the target prism by up to 1 cm while adjusting mirrors. Disable **Permitir mover o prisma** for a fixed prism. **Action** opens a step-by-step centimetre guide with an A4 guide and a full-size tiled PDF template. See [workshop notes](docs/workshop.md) for the coordinate convention, search constraints and display model.

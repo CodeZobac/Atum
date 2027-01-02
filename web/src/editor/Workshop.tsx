@@ -722,11 +722,19 @@ export function Workshop({
               lamp={lamp}
               blocked={blocked}
               result={result}
-              apply={(sweet) => {
+              apply={(choice) => {
+                const sweet = choice?.aim;
                 const next = { ...led };
                 if (sweet) next.sweet = sweet;
                 else delete next.sweet;
-                edit(pack(lamps.map((x, i) => (i === lamp ? next : x))));
+                edit({
+                  ...pack(lamps.map((x, i) => (i === lamp ? next : x))),
+                  pieces: choice
+                    ? p.pieces.map((x) =>
+                        x.id === choice.prism.id ? choice.prism : x,
+                      )
+                    : p.pieces,
+                });
               }}
               look={() => {
                 const m = result.spectrum;

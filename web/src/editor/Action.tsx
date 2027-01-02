@@ -1,7 +1,9 @@
+import { layout } from "./tiles";
 import { useEffect, useRef, useState } from "react";
 import type { Project } from "./types";
 import { assembly } from "./assembly";
 export function Action({ p, close }: { p: Project; close: () => void }) {
+  const { cols, rows, count } = layout(p);
   const ref = useRef<HTMLDialogElement>(null),
     [saving, set] = useState(false),
     [error, fail] = useState(false);
@@ -10,7 +12,7 @@ export function Action({ p, close }: { p: Project; close: () => void }) {
     el.showModal();
     return () => el.close();
   }, []);
-  async function save() {
+  async function save(template = false) {
     set(true);
     fail(false);
     try {
@@ -27,14 +29,14 @@ export function Action({ p, close }: { p: Project; close: () => void }) {
           w.terminate();
           reject();
         };
-        w.postMessage(p);
+        w.postMessage({ project: p, template });
       });
       const url = URL.createObjectURL(
         new Blob([new Uint8Array(data)], { type: "application/pdf" }),
       );
       const a = document.createElement("a");
       a.href = url;
-      a.download = `Atum-montagem-r${p.revision}.pdf`;
+      a.download = `Atum-${template ? "molde-1-1" : "montagem"}-r${p.revision}.pdf`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
     } catch {
@@ -68,6 +70,20 @@ export function Action({ p, close }: { p: Project; close: () => void }) {
       </header>
       <div className="guideBody">
         <h3>{p.name}</h3>
+        <article>
+          <b>
+            Molde 1:1 · {count} folhas A4 ({cols} × {rows})
+          </b>
+          <p>
+            Imprime a 100%, sem ajustar. Confirma os 10 cm da régua antes de
+            imprimir o resto. A1 fica no canto superior esquerdo. Recorta pelo
+            tracejado e sobrepõe 1,5 cm pelas cruzes duplas.
+          </p>
+          <p>
+            Os contornos são projeções de frente. Usa as cotas Z e os ângulos do
+            guia para montar as peças. Os centros não indicam furos.
+          </p>
+        </article>
         {assembly(p).map((step, i) => (
           <article key={i}>
             <label>
@@ -79,10 +95,13 @@ export function Action({ p, close }: { p: Project; close: () => void }) {
           </article>
         ))}
       </div>
-      <footer>
+      <footer style={{ gap: 10 }}>
         {error && <p role="alert">Não foi possível gerar o PDF.</p>}
-        <button disabled={saving} onClick={save}>
+        <button disabled={saving} onClick={() => save()}>
           {saving ? "A preparar…" : "Descarregar PDF"}
+        </button>
+        <button disabled={saving} onClick={() => save(true)}>
+          Molde 1:1 · PDF
         </button>
       </footer>
     </dialog>
