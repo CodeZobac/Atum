@@ -1,7 +1,8 @@
+import { fitPiece } from "./model";
 import { profiles, type Profile } from "./profiles";
 import { useRef, useState } from "react";
 import { piece } from "./scene";
-import type { Piece } from "./types";
+import type { Piece, Project } from "./types";
 const stock = [
   ["Mini", 25, 40],
   ["Clássico", 50, 100],
@@ -10,6 +11,7 @@ const stock = [
 ] as const;
 type Glass = "H-K9L" | "F2";
 type Props = {
+  project: Project;
   installed?: Piece;
   count: number;
   clear: () => void;
@@ -51,6 +53,7 @@ function Icon({ index }: { index: number }) {
   );
 }
 export function Palette({
+  project,
   installed,
   count,
   clear,
@@ -123,11 +126,13 @@ export function Palette({
         ))}
       </div>
       <h3>Peças</h3>
-      <p className="hint">Arrasta para a moldura ou toca para inserir.</p>
+      <p className="hint">
+        Arrasta ou toca para inserir. As medidas ajustam-se à moldura.
+      </p>
       <div className="catalog" data-glass={selected}>
         {stock.map(([name, w, h], index) => {
           const prism = index !== 3;
-          const item: Piece = {
+          const item = fitPiece(project, {
             ...piece(0, prism),
             ...(prism ? { profile } : {}),
             name: prism ? "Prisma " + name : name,
@@ -135,7 +140,7 @@ export function Palette({
             height: h / 1000,
             position: [0, 0, prism ? w / 1500 : 0.03],
             material: prism ? (selected === "F2" ? "F2" : "H-K9L") : "silver",
-          };
+          });
           return (
             <button
               key={name}
@@ -184,7 +189,8 @@ export function Palette({
               <Icon index={index} />
               <b>{name}</b>
               <span>
-                {w} × {h} mm
+                {+(item.width * 1000).toFixed(2)} ×{" "}
+                {+(item.height * 1000).toFixed(2)} mm
               </span>
             </button>
           );

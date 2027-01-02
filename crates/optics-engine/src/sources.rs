@@ -49,7 +49,8 @@ impl Convex {
 pub struct Sources {
     ray: Ray,
     grid: Option<Grid>,
-    lens: Option<Convex>,
+    lamps: [Option<(Ray, Convex)>; 8],
+    modules: usize,
     pub count: usize,
     pub weight: f64,
 }
@@ -58,12 +59,36 @@ impl Sources {
         Self {
             ray,
             grid: None,
-            lens: None,
+            lamps: [None; 8],
+            modules: 0,
             count,
             weight: 1.,
         }
     }
     pub fn led(input: &[f32], count: usize) -> Result<Self, String> {
+        if input.is_empty() || input.len() % 8 != 0 || input.len() > 64 {
+            return Err("Expected one to eight LED modules".into());
+        }
+        let modules = input.len() / 8;
+        if count > 0 && count < modules {
+            return Err("Use at least one ray per LED".into());
+        }
+        let mut lamps = [None; 8];
+        for (i, input) in input.chunks_exact(8).enumerate() {
+            lamps[i] = Some(Self::lamp(input)?);
+        }
+        // Equal power per module, never exceed the shared ray budget.
+        let per = count / modules;
+        Ok(Self {
+            ray: lamps[0].unwrap().0,
+            grid: None,
+            lamps,
+            modules,
+            count: per * modules,
+            weight: if per == 0 { 0. } else { 1. / per as f64 },
+        })
+    }
+    fn lamp(input: &[f32]) -> Result<(Ray, Convex), String> {
         let &[x, y, z, axis, diameter, focal, gap, emitter] = input else {
             return Err("Expected 8 LED parameters".into());
         };
@@ -90,13 +115,7 @@ impl Sources {
             emitter_radius: f64::from(emitter) / 2.,
             gap: gap.into(),
         };
-        Ok(Self {
-            ray,
-            grid: None,
-            lens: Some(lens),
-            count,
-            weight: if count == 0 { 0. } else { 1. / count as f64 },
-        })
+        Ok((ray, lens))
     }
     pub fn solar(
         room: &Room,
@@ -165,7 +184,8 @@ impl Sources {
         };
         Ok(Self {
             ray,
-            lens: None,
+            lamps: [None; 8],
+            modules: 0,
             grid: Some(Grid {
                 width,
                 height,
@@ -178,8 +198,10 @@ impl Sources {
     pub fn rays(self) -> impl Iterator<Item = Ray> {
         (0..self.count).map(move |i| {
             let mut ray = self.ray;
-            if let Some(lens) = self.lens {
-                lens.sample(&mut ray, i, self.count)
+            if self.modules != 0 {
+                let (source, lens) = self.lamps[i % self.modules].unwrap();
+                ray = source;
+                lens.sample(&mut ray, i / self.modules, self.count / self.modules)
             } else if let Some(Grid {
                 width,
                 height,

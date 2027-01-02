@@ -10,21 +10,66 @@ export const standardLED: LED = {
   emitter: 0.0005,
 };
 export function lensX(width: number, l: LED) {
-  return l.axis * (-width / 2 + l.gap + 0.002);
+  return l.axis * (-width / 2 + l.gap + (l.inset ?? 0.002));
+}
+export function modules(p: Project): LED[] {
+  return p.led ? [p.led, ...(p.extraLEDs ?? [])] : [];
+}
+export function pack(list: LED[]) {
+  return { led: list[0], extraLEDs: list.slice(1) };
 }
 export function ledInput(p: Project) {
-  const l = p.led;
-  if (!l?.enabled) return;
-  return new Float32Array([
-    lensX(p.width, l),
-    l.y,
-    l.z,
-    l.axis,
-    l.diameter,
-    l.focal,
-    l.gap,
-    l.emitter,
-  ]);
+  if (!p.led?.enabled) return;
+  return new Float32Array(
+    modules(p).flatMap((l) => [
+      lensX(p.width, l),
+      l.y,
+      l.z,
+      l.axis,
+      l.diameter,
+      l.focal,
+      l.gap,
+      l.emitter,
+    ]),
+  );
+}
+export function fitLED(p: Project, l: LED): LED {
+  const depth = p.frame?.depth ?? 3.99;
+  const clamp = (x: number, low: number, high: number) =>
+    Math.min(high, Math.max(low, x));
+  const diameter = Math.min(
+      l.diameter,
+      depth * 0.96,
+      p.height * 0.96,
+      p.width * 0.45,
+    ),
+    r = diameter / 2;
+  const gap = Math.min(l.gap, p.width - 0.002 - r * 0.24 - 0.0001);
+  const inset = clamp(
+    l.inset ?? 0.002,
+    0.002,
+    p.width - gap - r * 0.24 - 0.00005,
+  );
+  return {
+    ...l,
+    inset,
+    gap,
+    diameter,
+    emitter: Math.min(l.emitter, diameter),
+    y: clamp(l.y, -p.height / 2 + r + 0.00001, p.height / 2 - r - 0.00001),
+    z: clamp(l.z, r, depth - r),
+  };
+}
+export function box(width: number, l: LED) {
+  const r = l.diameter / 2,
+    x = lensX(width, l),
+    end = x + l.axis * r * 0.24,
+    start = x - l.axis * (l.gap + 0.001);
+  return [
+    [Math.min(start, end), Math.max(start, end)],
+    [l.y - r, l.y + r],
+    [l.z - r, l.z + r],
+  ];
 }
 export function description(l: LED) {
   if (l.gap === l.focal)

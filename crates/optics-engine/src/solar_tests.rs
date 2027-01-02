@@ -51,7 +51,7 @@ fn sun(e: &mut Engine, n: usize) {
 #[test]
 fn analytic_and_faces() {
     let mut e = Engine::new();
-    assert_eq!(contract_version(), 7);
+    assert_eq!(contract_version(), 8);
     sun(&mut e, 1);
     assert_eq!(e.hits[7], 4.);
     close(e.hits[1] as f64, 1. - 4.1 / SQRT3, 1e-4);
@@ -302,4 +302,20 @@ fn led_normalizes_and_rejects_negative_focus() {
     a[5] = 0.03;
     e.trace_led(&a, 0., 16.).unwrap();
     assert_eq!(e.walls(), 0);
+}
+#[test]
+fn dual_modules_and_white_panel() {
+    let mut e = Engine::new();
+    let a = [-0.2, 0., 0.03, 1., 0.012, 0.03, 0.03, 0.];
+    let b = [0.2, 0.1, 0.03, -1., 0.012, 0.03, 0.03, 0.];
+    e.trace_led(&[a, b].concat(), 513., 16.).unwrap();
+    assert_eq!(e.walls(), 512);
+    assert_eq!(e.energy()[0], 2.);
+    assert_eq!(e.energy()[1..3], [1., 1.]);
+    assert!(e.trace_led(&a.repeat(9), 512., 16.).is_err());
+    e.set_frame(&[0.6, 0.4, 0.02, 0.06]).unwrap();
+    e.set_direction(0., 0., -1.).unwrap();
+    e.trace(1., 16.).unwrap();
+    assert_eq!(e.hits[2], 0.);
+    assert_eq!(e.energy()[5], 1.);
 }

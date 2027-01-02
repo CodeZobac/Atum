@@ -53,7 +53,24 @@ pub fn nearest(ray: Ray, room: &Room, mirrors: &[Quad]) -> Option<Hit> {
         }
     }
     if let Some(f) = room.frame {
-        // An open rectangular sleeve: two annular ends and eight side planes.
+        // The white back at Z=0 receives light instead of letting it reach the wall behind it.
+        // It shares the rear-wall energy bin; hit positions retain the true depth.
+        if ray.direction.z != 0. {
+            let t = -ray.origin.z / ray.direction.z;
+            if t > 1e-5 && t.is_finite() && best.as_ref().is_none_or(|h| t < h.t) {
+                let point = ray.origin + t * ray.direction;
+                if point.x.abs() <= f.x && point.y.abs() <= f.y {
+                    best = Some(Hit {
+                        t,
+                        point,
+                        normal: V::Z,
+                        surface_id: WALL_BASE + 4,
+                        kind: Kind::Wall,
+                        triangle: 0,
+                    });
+                }
+            }
+        }
         // No extra triangle meshes, allocations or reflection branches per ray.
         let (x, y) = (f.x + f.rim, f.y + f.rim);
         let mut plane = |axis: usize, level: f64, inside: &dyn Fn(V) -> bool| {

@@ -36,6 +36,7 @@ export type Light = Pick<
   | "exposure"
 >;
 export type LED = {
+  inset?: number;
   enabled: boolean;
   axis: 1 | -1;
   y: number;
@@ -47,6 +48,7 @@ export type LED = {
 };
 export type Project = {
   led?: LED;
+  extraLEDs?: LED[];
   version: "atum.project.v1";
   units: "m";
   name: string;

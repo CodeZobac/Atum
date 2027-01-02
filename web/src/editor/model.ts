@@ -1,4 +1,4 @@
-import { lensX } from "./led";
+import { box, modules, fitLED, pack } from "./led";
 import { section, profiles } from "./profiles";
 import { Euler, Quaternion, Vector3 } from "three";
 import { solar } from "../engine/solar";
@@ -199,12 +199,13 @@ function checkLight(l: Light) {
     );
   }
 }
-export function validate(p: Project): string[] {
+function checkProject(p: Project, legacy = false): string[] {
   fields(
     p,
     "version units name revision width height pieces light grid" +
       (p?.frame !== undefined ? " frame" : "") +
-      (p?.led !== undefined ? " led" : ""),
+      (p?.led !== undefined ? " led" : "") +
+      (p?.extraLEDs !== undefined ? " extraLEDs" : ""),
     "Projeto",
   );
   requireValid(
@@ -240,12 +241,32 @@ export function validate(p: Project): string[] {
   const ids = new Set<number>(),
     shapes: Shape[] = [],
     warnings: string[] = [];
-  const led = p.led;
-  if (led !== undefined) {
-    fields(led, "enabled axis y z diameter focal gap emitter", "LED");
+  requireValid(
+    p.extraLEDs === undefined ||
+      (!!p.led && Array.isArray(p.extraLEDs) && p.extraLEDs.length < 8),
+    "Conjunto de LEDs inválido.",
+  );
+  const lamps = modules(p);
+  requireValid(
+    p.led !== null &&
+      (!p.led?.enabled || p.light.count === 0 || p.light.count >= lamps.length),
+    "Usa pelo menos um raio por LED.",
+  );
+  const boxes: number[][][] = [];
+  for (const led of lamps) {
+    fields(
+      led,
+      "enabled axis y z diameter focal gap emitter" +
+        (led?.inset !== undefined ? " inset" : ""),
+      "LED",
+    );
     const { enabled, axis, y, z, diameter, focal, gap, emitter } = led;
     requireValid(
       typeof enabled === "boolean" &&
+        enabled === p.led?.enabled &&
+        Number.isFinite(led.inset ?? 0.002) &&
+        (led.inset === undefined ||
+          (led.inset !== null && led.inset >= 0.002)) &&
         !(enabled && p.light.solar) &&
         (axis === 1 || axis === -1) &&
         [y, z, diameter, focal, gap, emitter].every(Number.isFinite),
@@ -262,14 +283,23 @@ export function validate(p: Project): string[] {
     );
     if (enabled) {
       requireValid(
-        gap + 0.002 + diameter * 0.12 < p.width &&
+        gap + (led.inset ?? 0.002) + diameter * 0.12 < p.width &&
           Math.abs(y) + diameter / 2 < p.height / 2 &&
           z >= diameter / 2 &&
-          z + diameter / 2 < 4,
+          z + diameter / 2 < 4 &&
+          (legacy || !p.frame || z + diameter / 2 <= p.frame.depth + tolerance),
         "O conjunto LED e lente não cabe na abertura. Ajusta a posição ou o diâmetro.",
       );
-      if (p.frame && z + diameter / 2 > p.frame.depth + tolerance)
-        warnings.push("A lente ultrapassa a profundidade do aro.");
+      const bounds = box(p.width, led);
+      for (const other of boxes)
+        requireValid(
+          bounds.some(
+            ([lo, hi], k) =>
+              hi < other[k][0] - clearance || lo > other[k][1] + clearance,
+          ),
+          "Mantém os módulos LED separados.",
+        );
+      boxes.push(bounds);
     }
   }
   let prismCount = 0;
@@ -344,10 +374,10 @@ export function validate(p: Project): string[] {
     }
     if (p.frame) {
       const beyond = Math.max(...s.points.map((v) => v.z)) - p.frame.depth;
-      if (beyond > tolerance)
-        warnings.push(
-          `${label}ultrapassa a moldura em ${(beyond * 1000).toFixed(1)} mm.`,
-        );
+      requireValid(
+        legacy || beyond <= tolerance,
+        label + "fora da profundidade útil.",
+      );
       if (margin)
         requireValid(
           s.points.every(
@@ -358,26 +388,21 @@ export function validate(p: Project): string[] {
           label + "deixa folga entre o vidro e o aro.",
         );
     }
-    if (led?.enabled) {
-      // Reserve a conservative rectangular envelope between emitter and lens.
-      const r = led.diameter / 2 + clearance;
-      const outside =
-        s.points.every(
-          (v) =>
-            led.axis * (v.x - lensX(p.width, led)) >
-            led.diameter * 0.12 + clearance,
-        ) ||
-        [1, -1].some(
-          (sign) =>
-            s.points.every((v) => sign * (v.y - led.y) > r) ||
-            s.points.every((v) => sign * (v.z - led.z) > r),
-        );
+    for (const bounds of boxes) {
+      const outside = bounds.some(
+        ([lo, hi], k) =>
+          s.points.every((v) => v.getComponent(k) > hi + clearance) ||
+          s.points.every((v) => v.getComponent(k) < lo - clearance),
+      );
       requireValid(outside, label + "deixa livre o espaço do LED e da lente.");
     }
     for (const previous of shapes) compare(previous, s, warnings);
     shapes.push(s);
   }
   return warnings;
+}
+export function validate(p: Project) {
+  return checkProject(p);
 }
 export function parse(text: string): Project {
   let project: Project;
@@ -386,6 +411,69 @@ export function parse(text: string): Project {
   } catch {
     throw Error("Ficheiro JSON inválido.");
   }
-  validate(project);
-  return project;
+  try {
+    validate(project);
+    return project;
+  } catch (error) {
+    // v7 accepted protruding parts. Only migrate previously valid geometry.
+    if (!project?.frame) throw error;
+    checkProject(project, true);
+    const adjusted = resizeProject(project, {});
+    validate(adjusted);
+    return adjusted;
+  }
+}
+
+// Exact extrema of the rotated convex solid, relative to its mounting centre.
+// Scale uniformly only when the full span cannot fit. Translation never shrinks a part.
+export function fitPiece(project: Project, part: Piece): Piece {
+  const dims = [project.width, project.height, project.frame?.depth ?? 3.999];
+  const low = [-dims[0] / 2, -dims[1] / 2, 0];
+  const points = vertices({ ...part, position: [0, 0, 0] });
+  const extents = dims.map((_, i) => {
+    const a = points.map((v) => v.getComponent(i));
+    return [Math.min(...a), Math.max(...a)];
+  });
+  const pad = 0.00005;
+  const scale = Math.min(
+    1,
+    ...extents.map(([a, b], i) => (dims[i] - 2 * pad) / Math.max(b - a, 1e-12)),
+  );
+  const position = part.position.map((x, i) =>
+    Math.max(
+      low[i] + pad - scale * extents[i][0],
+      Math.min(x, low[i] + dims[i] - pad - scale * extents[i][1]),
+    ),
+  ) as Vec;
+  return {
+    ...part,
+    position,
+    width: part.width * scale,
+    height: part.height * scale,
+  };
+}
+export function resizeProject(p: Project, changes: Partial<Project>): Project {
+  const next = { ...p, ...changes };
+  const sx = next.width / p.width,
+    sy = next.height / p.height,
+    sz = next.frame && p.frame ? next.frame.depth / p.frame.depth : 1;
+  next.pieces = p.pieces.map((part) => {
+    const [x, y, z] = part.position;
+    return fitPiece(next, { ...part, position: [x * sx, y * sy, z * sz] });
+  });
+  if (p.led)
+    Object.assign(
+      next,
+      pack(
+        modules(p).map((l) =>
+          fitLED(next, {
+            ...l,
+            y: l.y * sy,
+            z: l.z * sz,
+            inset: l.inset === undefined ? undefined : l.inset * sx,
+          }),
+        ),
+      ),
+    );
+  return next;
 }

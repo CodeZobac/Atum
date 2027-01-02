@@ -1,12 +1,29 @@
-import { ledInput, standardLED, description } from "./led";
+import { Quaternion, Vector3 } from "three";
+import {
+  modules,
+  pack,
+  fitLED,
+  ledInput,
+  standardLED,
+  description,
+} from "./led";
 import triptych from "../../../docs/triptico.json?raw";
 import { Day } from "./Day";
 import { scanKey } from "./daylight";
 import { useEffect, useRef, useState } from "react";
 import { load } from "../engine/load";
 import { studio, initial, type Result } from "../render/studio";
-import type { Piece, Project, Light } from "./types";
-import { validate, parse, mm, angles, metres, quaternion } from "./model";
+import type { Piece, Project, Light, LED } from "./types";
+import {
+  fitPiece,
+  resizeProject,
+  validate,
+  parse,
+  mm,
+  angles,
+  metres,
+  quaternion,
+} from "./model";
 import { Palette } from "./Palette";
 import { standardFrame, example, step, type History } from "./scene";
 import { Sheet } from "./Sheet";
@@ -69,6 +86,7 @@ export function Workshop({
 }) {
   const [history, save] = useState(start),
     [id, select] = useState<number | null>(start.now.pieces[0]?.id ?? null),
+    [lampIndex, focusLamp] = useState(0),
     [front, face] = useState(!start.now.frame),
     [clean, finish] = useState(false),
     [mode, tool] = useState<"translate" | "rotate">("translate"),
@@ -83,7 +101,9 @@ export function Workshop({
     pending = useRef<History | null>(start);
   const p = history.now,
     l = p.light,
-    led = p.led ?? standardLED,
+    lamps = modules(p),
+    lamp = Math.min(lampIndex, Math.max(0, lamps.length - 1)),
+    led = lamps[lamp] ?? standardLED,
     isLED = !!p.led?.enabled,
     a = p.pieces.find((x) => x.id === id),
     prism = a?.type === "prism",
@@ -143,6 +163,7 @@ export function Workshop({
       next.pieces === p.pieces &&
       next.frame === p.frame &&
       next.led === p.led &&
+      next.extraLEDs === p.extraLEDs &&
       next.width === p.width &&
       next.height === p.height
     ) {
@@ -178,7 +199,17 @@ export function Workshop({
     });
   }
   function edit(changes: Partial<Project>, display = false) {
-    const next = { ...p, ...changes, revision: p.revision + 1 };
+    const adjusted =
+      changes.width !== undefined ||
+      changes.height !== undefined ||
+      changes.frame !== undefined
+        ? resizeProject(p, changes)
+        : { ...p, ...changes };
+    const next = { ...adjusted, revision: p.revision + 1 };
+    if (!next.led) {
+      delete next.led;
+      delete next.extraLEDs;
+    }
     const h = step(history, next);
     if (display && !pending.current) {
       try {
@@ -192,13 +223,67 @@ export function Workshop({
   }
   function update(part: Partial<Piece>) {
     edit({
-      pieces: p.pieces.map((x) => (x.id === id ? { ...x, ...part } : x)),
+      pieces: p.pieces.map((x) =>
+        x.id === (part.id ?? id) ? fitPiece(p, { ...x, ...part }) : x,
+      ),
     });
   }
   function source(mode: string) {
     edit({
-      led: { ...led, enabled: mode === "LED" },
-      light: { ...l, solar: mode === "Solar" },
+      ...pack(
+        (lamps.length ? lamps : [standardLED]).map((item) =>
+          fitLED(p, { ...item, enabled: mode === "LED" }),
+        ),
+      ),
+      light: { ...l, solar: mode === "Solar", count: l.count || 512 },
+    });
+  }
+  function chooseLamp(i: number, next?: LED) {
+    focusLamp(i);
+    select(null);
+    if (next)
+      edit(pack(lamps.map((item, j) => (i === j ? fitLED(p, next) : item))));
+  }
+  function addLamp() {
+    const list = isLED ? lamps : [];
+    for (const axis of [1, -1] as const)
+      for (let i = 0; i < 41; i++) {
+        const item = fitLED(p, {
+          ...standardLED,
+          axis,
+          y: ((i % 2 ? 1 : -1) * Math.ceil(i / 2) * p.height) / 42,
+          z: (p.frame?.depth ?? 0.06) / 2,
+        });
+        const change = {
+          ...pack([...list, item]),
+          light: {
+            ...l,
+            solar: false,
+            count: l.count ? Math.max(l.count, list.length + 1) : 0,
+          },
+        };
+        try {
+          validate({ ...p, ...change });
+        } catch {
+          continue;
+        }
+        edit(change);
+        chooseLamp(list.length);
+        return;
+      }
+    fail("Sem espaço livre para outro módulo LED.");
+  }
+  function turn(axis: number, step: number) {
+    if (!a) return;
+    const delta = new Quaternion().setFromAxisAngle(
+      new Vector3().setComponent(axis, 1),
+      (step * Math.PI) / 180,
+    );
+    update({
+      q: delta
+        .multiply(new Quaternion(...a.q))
+        .normalize()
+        .toArray(),
     });
   }
   function light(change: Partial<Light>, display = false) {
@@ -214,15 +299,17 @@ export function Workshop({
       mode,
       snap,
       select,
+      lamp: id === null ? lamp : -1,
+      chooseLamp,
       preview,
       commit: (part) => update(part),
     });
-  }, [p, id, front, clean, mode, snap, result, error]);
+  }, [p, id, lamp, front, clean, mode, snap, result, error]);
   function add(template: Piece, cursor?: { x: number; y: number }) {
     finish(false);
     let key = 1;
     while (p.pieces.some((x) => x.id === key)) key++;
-    const item = { ...template, id: key };
+    const item = fitPiece(p, { ...template, id: key });
     if (cursor) {
       const position = app.current?.placement(
         cursor.x,
@@ -233,40 +320,29 @@ export function Workshop({
         fail("Escolhe outra vista para inserir a peça.");
         return;
       }
-      const pieces = [...p.pieces, { ...item, position }];
+      item.position = position;
+    }
+    // Check the pointer first, then the nearest free lattice positions.
+    const [x, y, z] = item.position;
+    const slots = Array.from({ length: 441 }, (_, i) => [
+      (((i % 21) - 10) * p.width) / 20,
+      ((Math.floor(i / 21) - 10) * p.height) / 20,
+    ]);
+    const cost = ([u, v]: number[]) => Math.hypot(x - u, y - v);
+    slots.sort((a, b) => cost(a) - cost(b));
+    for (const [u, v] of [[x, y], ...slots]) {
+      const candidate = fitPiece(p, { ...item, position: [u, v, z] });
+      const pieces = [...p.pieces, candidate];
       try {
         validate({ ...p, pieces });
-      } catch (e) {
-        fail(String(e));
-        return;
+      } catch {
+        continue;
       }
       edit({ pieces });
       select(key);
       tool("translate");
       return;
     }
-    // Search the board on a coarse lattice; a duplicate keeps its mounting depth.
-    for (let y = 0; y <= 20; y++)
-      for (let x = 0; x <= 20; x++) {
-        const candidate: Piece = {
-          ...item,
-          position: [
-            ((((x + 10) % 21) - 10) * p.width) / 20,
-            ((((y + 10) % 21) - 10) * p.height) / 20,
-            item.position[2],
-          ],
-        };
-        const pieces = [...p.pieces, candidate];
-        try {
-          validate({ ...p, pieces });
-        } catch {
-          continue;
-        }
-        edit({ pieces });
-        select(key);
-        tool("translate");
-        return;
-      }
     fail(`Peça #${key}: sem posição livre na grelha de inserção.`);
   }
   const minutes = +l.time.slice(0, 2) * 60 + +l.time.slice(3);
@@ -313,6 +389,17 @@ export function Workshop({
             >
               3D
             </button>
+            {!clean && (
+              <button
+                disabled={blocked || lamps.length >= 8}
+                onClick={() => {
+                  if (isLED) addLamp();
+                  else source("LED");
+                }}
+              >
+                + Módulo LED
+              </button>
+            )}
             <button
               className="inspect"
               aria-pressed={clean}
@@ -378,6 +465,76 @@ export function Workshop({
               </>
             )}
           </div>
+          {!clean && a && (
+            <div className="fine" aria-label="Ajustar peça">
+              <b>
+                #{a.id} · {+(a.width * 1000).toFixed(2)} ×{" "}
+                {+(a.height * 1000).toFixed(2)} mm
+              </b>
+              <div className="row">
+                {[
+                  "Esquerda",
+                  "Direita",
+                  "Cima",
+                  "Baixo",
+                  "Girar ↶",
+                  "Girar ↷",
+                ].map((name, i) => (
+                  <button
+                    key={name}
+                    disabled={blocked}
+                    onClick={() =>
+                      turn(
+                        [1, 1, 0, 0, 2, 2][i],
+                        [-1, 1, -1, 1, 1, -1][i] * (snap ? 1 : 5),
+                      )
+                    }
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+              <div className="depthAdjust">
+                <button
+                  aria-label="Recuar 1 mm"
+                  disabled={blocked}
+                  onClick={() =>
+                    update({
+                      position: [
+                        a.position[0],
+                        a.position[1],
+                        a.position[2] - 0.001,
+                      ],
+                    })
+                  }
+                >
+                  −
+                </button>
+                Z · {+(a.position[2] * 1000).toFixed(2)} mm
+                <button
+                  aria-label="Avançar 1 mm"
+                  disabled={blocked}
+                  onClick={() =>
+                    update({
+                      position: [
+                        a.position[0],
+                        a.position[1],
+                        a.position[2] + 0.001,
+                      ],
+                    })
+                  }
+                >
+                  +
+                </button>
+              </div>
+              <span>
+                {mode === "rotate"
+                  ? "Arrasta a peça na horizontal ou vertical para rodar."
+                  : "Arrasta a peça para mover. Usa Rodar para a inclinar."}{" "}
+                · {snap ? 1 : 5}°
+              </span>
+            </div>
+          )}
           <div className="status">
             {(error || moving) && (
               <div role="alert">
@@ -501,10 +658,11 @@ export function Workshop({
           )}
           <div hidden={clean}>
             <Palette
+              project={p}
               changeProfile={(profile) =>
                 edit({
                   pieces: p.pieces.map((x) =>
-                    x === installed ? { ...x, profile } : x,
+                    x === installed ? fitPiece(p, { ...x, profile }) : x,
                   ),
                 })
               }
@@ -677,13 +835,51 @@ export function Workshop({
           </div>
           {isLED && (
             <>
+              <strong>Módulos LED · {lamps.length}/8</strong>
+              <div className="row">
+                {lamps.map((_, i) => (
+                  <button
+                    key={i}
+                    aria-pressed={i === lamp}
+                    onClick={() => chooseLamp(i)}
+                  >
+                    LED {i + 1}
+                  </button>
+                ))}
+              </div>
+              <div className="row">
+                <button
+                  disabled={blocked || lamps.length >= 8}
+                  onClick={addLamp}
+                >
+                  + LED
+                </button>
+                <button
+                  disabled={blocked}
+                  onClick={() => {
+                    if (lamps.length === 1) {
+                      edit({
+                        led: undefined,
+                        extraLEDs: undefined,
+                        light: { ...l, solar: false, count: 0 },
+                      });
+                    } else edit(pack(lamps.filter((_, i) => i !== lamp)));
+                    focusLamp(0);
+                  }}
+                >
+                  Remover LED
+                </button>
+              </div>
+              <p className="hint">
+                Arrasta o módulo na moldura ou ajusta as medidas abaixo.
+              </p>
               <strong>Lente convexa</strong>
               <div className="row">
                 {([1, -1] as const).map((axis) => (
                   <button
                     key={axis}
                     aria-pressed={led.axis === axis}
-                    onClick={() => edit({ led: { ...led, axis } })}
+                    onClick={() => chooseLamp(lamp, { ...led, axis })}
                   >
                     {axis === 1 ? "Esquerda →" : "← Direita"}
                   </button>
@@ -696,6 +892,7 @@ export function Workshop({
                     ["gap", "LED–lente (mm)"],
                     ["diameter", "Lente Ø (mm)"],
                     ["emitter", "Emissor Ø (mm)"],
+                    ["inset", "Do aro (mm)"],
                     ["y", "Y do centro (mm)"],
                     ["z", "Z da traseira (mm)"],
                   ] as const
@@ -703,15 +900,17 @@ export function Workshop({
                   <Field
                     key={key}
                     label={label}
-                    value={led[key] * 1000}
-                    change={(n) => edit({ led: { ...led, [key]: n / 1000 } })}
+                    value={(led[key] ?? 0.002) * 1000}
+                    change={(n) =>
+                      chooseLamp(lamp, { ...led, [key]: n / 1000 })
+                    }
                   />
                 ))}
               </div>
               <p className="hint">{description(led)}</p>
               <button
                 disabled={blocked || led.gap === led.focal}
-                onClick={() => edit({ led: { ...led, gap: led.focal } })}
+                onClick={() => chooseLamp(lamp, { ...led, gap: led.focal })}
               >
                 Colimar
               </button>

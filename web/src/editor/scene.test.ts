@@ -34,7 +34,7 @@ it("orients the local reflecting surface toward +X at 45 degrees", () => {
 });
 
 import { blank, piece } from "./scene";
-import { vertices } from "./model";
+import { vertices, fitPiece, resizeProject } from "./model";
 it("maps the three cross sections to the engine and keeps the mounting point at the centroid", () => {
   for (const profile of [0, 1, 2] as const) {
     const item = { ...piece(1, true), profile };
@@ -50,13 +50,17 @@ it("maps the three cross sections to the engine and keeps the mounting point at 
         .divideScalar(6)
         .distanceTo(new Vector3(...item.position)),
     ).toBeLessThan(1e-10);
-    const p = parse(JSON.stringify({ ...blank, pieces: [item] }));
+    const p = parse(
+      JSON.stringify({ ...blank, pieces: [fitPiece(blank, item)] }),
+    );
     expect(recordsFor(p.pieces).shape[11] ?? 0).toBe(profile);
   }
 });
 it("checks trim dimensions, profile codes and protrusion without breaking flat projects", () => {
   expect(validate(blank)).toEqual([]);
-  expect(validate({ ...blank, pieces: [piece(1)] })[0]).toMatch(/ultrapassa/);
+  expect(() => validate({ ...blank, pieces: [piece(1)] })).toThrow(
+    /profundidade/,
+  );
   expect(parse(JSON.stringify(example))).toEqual(example);
   for (const frame of [
     { rim: -1, depth: 0.01 },
@@ -71,4 +75,52 @@ it("checks trim dimensions, profile codes and protrusion without breaking flat p
         JSON.stringify({ ...blank, pieces: [{ ...piece(1, true), profile }] }),
       ),
     ).toThrow();
+});
+it("fits all rotated vertices, not just centres, including depth on thin frames", () => {
+  for (const prism of [true, false])
+    for (const yaw of [-172, -90, -36, 0, 45, 105, 180]) {
+      const frame = {
+        ...example,
+        width: 0.057,
+        height: 0.09,
+        frame: { rim: 0.01, depth: 0.009 },
+      };
+      const original = { ...piece(3, prism), q: quaternion([36, yaw, 55]) };
+      for (const sign of [-1, 1]) {
+        const part = fitPiece(frame, {
+          ...original,
+          position: [sign, sign, sign],
+        });
+        expect(validate({ ...frame, pieces: [part] })).toEqual([]);
+        expect(part.width / part.height).toBeCloseTo(
+          original.width / original.height,
+        );
+        for (const v of vertices(part)) {
+          expect(v.z).toBeGreaterThanOrEqual(0);
+          expect(v.z).toBeLessThanOrEqual(0.009);
+          expect(Math.abs(v.x)).toBeLessThan(0.0285);
+          expect(Math.abs(v.y)).toBeLessThan(0.045);
+        }
+      }
+    }
+});
+it("resizes existing glass and LED on a shallower frame, with no protrusion warnings", () => {
+  const before = { ...blank, pieces: [fitPiece(blank, piece(1, true))] };
+  const p = resizeProject(before, { frame: { rim: 0.022, depth: 0.01 } });
+  expect(validate(p)).toEqual([]);
+  expect(p.led!.z + p.led!.diameter / 2).toBeLessThanOrEqual(0.01);
+  expect(p.pieces[0].width).toBeLessThan(before.pieces[0].width);
+  expect(parse(JSON.stringify(p))).toEqual(p);
+});
+it("fits a pre-limit project on import without accepting negative depth", () => {
+  const p = parse(JSON.stringify({ ...blank, pieces: [piece(1, true)] }));
+  expect(validate(p)).toEqual([]);
+  expect(() =>
+    parse(
+      JSON.stringify({
+        ...blank,
+        pieces: [{ ...piece(1), position: [0, 0, -1] }],
+      }),
+    ),
+  ).toThrow();
 });
