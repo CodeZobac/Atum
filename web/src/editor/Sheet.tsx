@@ -1,4 +1,4 @@
-import { modules } from "./led";
+import { modules, rail, railNames, origin } from "./led";
 import { profiles } from "./profiles";
 import { Quaternion, Vector3 } from "three";
 import type { Project, Piece } from "./types";
@@ -361,11 +361,12 @@ function Lighting({ project, result }: { project: Project; result: Result }) {
       {led ? (
         modules(project).map((led, i) => (
           <p key={i}>
-            #{i + 1} · {led.axis === 1 ? "Esquerda" : "Direita"} · recuo{" "}
-            {length(led.inset ?? 0.002)} · Y {length(led.y)} · Z {length(led.z)}{" "}
-            · emissor Ø{length(led.emitter)} · lente Ø{length(led.diameter)} ·
-            focal +{length(led.focal)} · distância {length(led.gap)} mm · plano{" "}
-            {fmt(led.pan ?? 0, 2)}° · inclinação {fmt(led.tilt ?? 0, 2)}°
+            #{i + 1} · {railNames[rail(led)]} · X{" "}
+            {length(origin(project.width, led).x)} · Y {length(led.y)} · Z{" "}
+            {length(led.z)} · emissor Ø{length(led.emitter)} · lente Ø
+            {length(led.diameter)} · focal +{length(led.focal)} · distância{" "}
+            {length(led.gap)} mm · plano {fmt(led.pan ?? 0, 2)}° · inclinação{" "}
+            {fmt(led.tilt ?? 0, 2)}°
             {led.targetId !== undefined
               ? ` · alvo #${[led.targetId, ...(led.via ?? [])].join(" → #")}`
               : ""}

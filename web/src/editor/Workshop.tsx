@@ -2,6 +2,11 @@ import { extend, route, losses } from "./path";
 import { Quaternion, Vector3 } from "three";
 import {
   modules,
+  rails,
+  rail,
+  railNames,
+  along,
+  mount,
   pack,
   fitLED,
   ledInput,
@@ -308,14 +313,15 @@ export function Workshop({
   }, [aiming]);
   function addLamp() {
     const list = isLED ? lamps : [];
-    for (const axis of [1, -1] as const)
+    for (const edge of rails)
       for (let i = 0; i < 41; i++) {
-        const item = fitLED(p, {
-          ...standardLED,
-          axis,
-          y: ((i % 2 ? 1 : -1) * Math.ceil(i / 2) * p.height) / 42,
-          z: (p.frame?.depth ?? 0.06) / 2,
-        });
+        const span = edge === "top" || edge === "bottom" ? p.width : p.height;
+        const item = mount(
+          p,
+          { ...standardLED, z: (p.frame?.depth ?? 0.06) / 2 },
+          edge,
+          ((i % 2 ? 1 : -1) * Math.ceil(i / 2) * span) / 42,
+        );
         const change = {
           ...pack([...list, item]),
           light: {
@@ -992,7 +998,8 @@ export function Workshop({
                 </button>
               </div>
               <p className="hint">
-                Arrasta o módulo na moldura ou ajusta as medidas abaixo.
+                Desliza o LED pela madeira. Para mudar de lado, arrasta-o até à
+                outra régua.
               </p>
               {routed && (
                 <div className="pathSummary">
@@ -1075,7 +1082,7 @@ export function Workshop({
                   <div className="dimensions pair">
                     {(
                       [
-                        ["pan", "No plano °", 180],
+                        ["pan", "No plano °", 90],
                         ["tilt", "Inclinação °", 90],
                       ] as const
                     ).map(([key, label, limit]) => (
@@ -1093,8 +1100,9 @@ export function Workshop({
                     ))}
                   </div>
                   <p className="hint">
-                    No plano: + para cima. Inclinação: + para a sala, − para o
-                    painel.
+                    No plano: +{" "}
+                    {led.horizontal ? "para a direita" : "para cima"}.
+                    Inclinação: + para a sala, − para o painel.
                   </p>
                 </>
               )}
@@ -1116,18 +1124,32 @@ export function Workshop({
                   Repor ângulos
                 </button>
               </div>
-              <strong>Lente convexa</strong>
+              <strong>Montagem no aro</strong>
               <div className="row">
-                {([1, -1] as const).map((axis) => (
+                {rails.map((edge) => (
                   <button
-                    key={axis}
-                    aria-pressed={led.axis === axis}
-                    onClick={() => chooseLamp(lamp, { ...led, axis })}
+                    key={edge}
+                    aria-pressed={rail(led) === edge}
+                    onClick={() =>
+                      chooseLamp(lamp, mount(p, led, edge, along(p, led)))
+                    }
                   >
-                    {axis === 1 ? "Esquerda →" : "← Direita"}
+                    {edge === "left"
+                      ? "Esquerda →"
+                      : edge === "right"
+                        ? "← Direita"
+                        : railNames[edge]}
                   </button>
                 ))}
               </div>
+              <Field
+                label={led.horizontal ? "X do centro (mm)" : "Y do centro (mm)"}
+                value={along(p, led) * 1000}
+                change={(n) =>
+                  chooseLamp(lamp, mount(p, led, rail(led), n / 1000))
+                }
+              />
+              <strong>Lente convexa</strong>
               <div className="dimensions pair">
                 {(
                   [
@@ -1135,8 +1157,7 @@ export function Workshop({
                     ["gap", "LED–lente (mm)"],
                     ["diameter", "Lente Ø (mm)"],
                     ["emitter", "Emissor Ø (mm)"],
-                    ["inset", "Do aro (mm)"],
-                    ["y", "Y do centro (mm)"],
+
                     ["z", "Z da traseira (mm)"],
                   ] as const
                 ).map(([key, label]) => (

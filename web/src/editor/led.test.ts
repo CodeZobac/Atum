@@ -41,7 +41,7 @@ it("keeps each factory lamp on its own rail and rejects overlapping modules", ()
   const p = parse(JSON.stringify({ ...blank, extraLEDs: [second] }));
   const records = ledInput(p)!;
   expect(records).toHaveLength(16);
-  expect(records[8]).toBeCloseTo(-0.23);
+  expect(records[8]).toBeCloseTo(-0.268);
   expect(records[9]).toBeCloseTo(0.08);
   expect(() => validate({ ...blank, extraLEDs: [standardLED] })).toThrow(
     /separados/,

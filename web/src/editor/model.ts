@@ -258,6 +258,7 @@ function checkProject(p: Project, legacy = false): string[] {
       led,
       "enabled axis y z diameter focal gap emitter" +
         (led?.inset !== undefined ? " inset" : "") +
+        (led?.horizontal !== undefined ? " horizontal" : "") +
         (led?.pan !== undefined ? " pan" : "") +
         (led?.tilt !== undefined ? " tilt" : "") +
         (led?.targetId !== undefined ? " targetId" : "") +
@@ -268,6 +269,7 @@ function checkProject(p: Project, legacy = false): string[] {
     requireValid(
       typeof enabled === "boolean" &&
         enabled === p.led?.enabled &&
+        (led.horizontal === undefined || typeof led.horizontal === "boolean") &&
         (led.via === undefined ||
           (led.targetId !== undefined &&
             Array.isArray(led.via) &&
@@ -281,7 +283,7 @@ function checkProject(p: Project, legacy = false): string[] {
           (Number.isFinite(led.tilt) && Math.abs(led.tilt) <= 90)) &&
         Number.isFinite(led.inset ?? 0.002) &&
         (led.inset === undefined ||
-          (led.inset !== null && led.inset >= 0.002)) &&
+          (led.inset !== null && led.inset >= (led.horizontal ? 0 : 0.002))) &&
         !(enabled && p.light.solar) &&
         (axis === 1 || axis === -1) &&
         [y, z, diameter, focal, gap, emitter].every(Number.isFinite),
@@ -433,7 +435,14 @@ export function parse(text: string): Project {
   }
   try {
     validate(project);
-    const tracked = follow(project);
+    const tracked = follow(
+      project.led
+        ? {
+            ...project,
+            ...pack(modules(project).map((l) => fitLED(project, l))),
+          }
+        : project,
+    );
     validate(tracked);
     return tracked;
   } catch (error) {
