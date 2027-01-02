@@ -1,6 +1,6 @@
 import * as T from "three";
 import type { Project, LED } from "./types";
-import { lensX, modules } from "./led";
+import { lens as lensPosition, direction, modules } from "./led";
 
 // A reusable aluminium barrel, cooling rings and convex exit lens.
 function cartridge(index: number) {
@@ -39,9 +39,9 @@ function cartridge(index: number) {
     group,
     update(p: Project, l: LED, selected: boolean) {
       const r = l.diameter / 2;
-      group.position.set(lensX(p.width, l), l.y, l.z);
+      group.position.copy(lensPosition(p.width, l));
       group.scale.set(l.gap, r, r);
-      group.rotation.y = l.axis === 1 ? 0 : Math.PI;
+      group.quaternion.setFromUnitVectors(new T.Vector3(1, 0, 0), direction(l));
       lens.scale.set((0.22 * r) / l.gap, 0.85, 0.85);
       rim.material.color.set(selected ? 0xffb227 : 0xc9d3da);
       body.material.color.set(selected ? 0x416980 : 0x475665);

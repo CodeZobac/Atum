@@ -364,7 +364,8 @@ function Lighting({ project, result }: { project: Project; result: Result }) {
             #{i + 1} · {led.axis === 1 ? "Esquerda" : "Direita"} · recuo{" "}
             {length(led.inset ?? 0.002)} · Y {length(led.y)} · Z {length(led.z)}{" "}
             · emissor Ø{length(led.emitter)} · lente Ø{length(led.diameter)} ·
-            focal +{length(led.focal)} · distância {length(led.gap)} mm
+            focal +{length(led.focal)} · distância {length(led.gap)} mm · plano{" "}
+            {fmt(led.pan ?? 0, 2)}° · inclinação {fmt(led.tilt ?? 0, 2)}°
           </p>
         ))
       ) : (
@@ -394,7 +395,7 @@ function Lighting({ project, result }: { project: Project; result: Result }) {
           </p>
         </>
       )}
-      <div className="at-rule">Traçado · contrato v8</div>
+      <div className="at-rule">Traçado · contrato v9</div>
       <p>
         {l.count} raios pedidos · {result.sources} emitidos · limite {l.limit} ·{" "}
         {result.count} segmentos · {result.hits} impactos · {result.reflections}{" "}

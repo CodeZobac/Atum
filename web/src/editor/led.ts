@@ -1,4 +1,5 @@
-import type { LED, Project } from "./types";
+import { Vector3 } from "three";
+import type { LED, Project, Vec } from "./types";
 export const standardLED: LED = {
   enabled: true,
   axis: 1,
@@ -9,8 +10,50 @@ export const standardLED: LED = {
   gap: 0.03,
   emitter: 0.0005,
 };
-export function lensX(width: number, l: LED) {
-  return l.axis * (-width / 2 + l.gap + (l.inset ?? 0.002));
+const rad = Math.PI / 180;
+// Pan in the frame plane towards +Y. Positive tilt points out of the frame.
+export function direction(l: LED) {
+  const a = (l.pan ?? 0) * rad,
+    b = (l.tilt ?? 0) * rad;
+  return new Vector3(
+    l.axis * Math.cos(a) * Math.cos(b),
+    Math.sin(a) * Math.cos(b),
+    Math.sin(b),
+  );
+}
+export function origin(width: number, l: LED) {
+  return new Vector3(l.axis * (-width / 2 + (l.inset ?? 0.002)), l.y, l.z);
+}
+export function lens(width: number, l: LED) {
+  return origin(width, l).addScaledVector(direction(l), l.gap);
+}
+export function directions(p: Project) {
+  return p.led?.enabled
+    ? new Float32Array(modules(p).flatMap((l) => direction(l).toArray()))
+    : undefined;
+}
+export function aimed(p: Project, l: LED, target: Vec) {
+  let current = l;
+  // Fitting a tilted barrel can move its pivot. Solve again from that pivot.
+  for (let i = 0; i < 24; i++) {
+    const d = new Vector3(...target).sub(origin(p.width, current));
+    if (d.length() <= current.gap + 0.12 * current.diameter) break;
+    const next = fitLED(p, {
+      ...current,
+      pan: Math.atan2(d.y, d.x * l.axis) / rad,
+      tilt: Math.atan2(d.z, Math.hypot(d.x, d.y)) / rad,
+    });
+    const beam = new Vector3(...target).sub(lens(p.width, next));
+    if (
+      beam.length() > 0 &&
+      beam.normalize().distanceTo(direction(next)) < 1e-7
+    )
+      return next;
+    current = next;
+  }
+  throw Error(
+    "Alvo demasiado próximo ou sem espaço. Afasta o LED e tenta de novo.",
+  );
 }
 export function modules(p: Project): LED[] {
   return p.led ? [p.led, ...(p.extraLEDs ?? [])] : [];
@@ -22,9 +65,7 @@ export function ledInput(p: Project) {
   if (!p.led?.enabled) return;
   return new Float32Array(
     modules(p).flatMap((l) => [
-      lensX(p.width, l),
-      l.y,
-      l.z,
+      ...lens(p.width, l).toArray(),
       l.axis,
       l.diameter,
       l.focal,
@@ -50,7 +91,7 @@ export function fitLED(p: Project, l: LED): LED {
     0.002,
     p.width - gap - r * 0.24 - 0.00005,
   );
-  return {
+  const fitted: LED = {
     ...l,
     inset,
     gap,
@@ -59,17 +100,25 @@ export function fitLED(p: Project, l: LED): LED {
     y: clamp(l.y, -p.height / 2 + r + 0.00001, p.height / 2 - r - 0.00001),
     z: clamp(l.z, r, depth - r),
   };
+  const bounds = box(p.width, fitted);
+  const shift = (k: number, lo: number, hi: number) =>
+    Math.max(lo - bounds[k][0], Math.min(0, hi - bounds[k][1]));
+  fitted.inset =
+    inset + l.axis * shift(0, -p.width / 2 + 0.00001, p.width / 2 - 0.00001);
+  fitted.y += shift(1, -p.height / 2 + 0.00001, p.height / 2 - 0.00001);
+  fitted.z += shift(2, 0, depth);
+  return fitted;
 }
 export function box(width: number, l: LED) {
-  const r = l.diameter / 2,
-    x = lensX(width, l),
-    end = x + l.axis * r * 0.24,
-    start = x - l.axis * (l.gap + 0.001);
-  return [
-    [Math.min(start, end), Math.max(start, end)],
-    [l.y - r, l.y + r],
-    [l.z - r, l.z + r],
-  ];
+  const start = origin(width, l),
+    d = direction(l),
+    r = l.diameter / 2;
+  return d.toArray().map((component, i) => {
+    const radius = r * Math.sqrt(Math.max(0, 1 - component * component));
+    const a = start.getComponent(i) - 0.001 * component,
+      b = start.getComponent(i) + (l.gap + r * 0.24) * component;
+    return [Math.min(a, b) - radius, Math.max(a, b) + radius];
+  });
 }
 export function description(l: LED) {
   if (l.gap === l.focal)

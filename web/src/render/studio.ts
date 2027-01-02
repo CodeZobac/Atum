@@ -120,6 +120,7 @@ export type Result = {
 type Settings = typeof initial & {
   pieces?: Piece[];
   led?: Float32Array;
+  directions?: Float32Array;
   sleeve?: Float32Array;
 };
 function geometry(data: T.InstancedInterleavedBuffer) {
@@ -336,7 +337,9 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
     if (!sun) engine.set_direction(p.dx, p.dy, p.dz);
     apply(next);
     const start = performance.now();
-    if (p.led) engine.trace_led(p.led, p.count, p.limit);
+    if (p.led && p.directions)
+      engine.trace_aimed(p.led, p.directions, p.count, p.limit);
+    else if (p.led) engine.trace_led(p.led, p.count, p.limit);
     else if (sun)
       engine.trace_solar(
         new Float32Array([p.wx, p.wy, p.width, p.apertureHeight]),

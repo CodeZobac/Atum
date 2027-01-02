@@ -14,6 +14,7 @@ struct Grid {
 }
 #[derive(Clone, Copy)]
 struct Convex {
+    rotation: glam::DQuat,
     radius: f64,
     curvature: f64,
     emitter_radius: f64,
@@ -39,6 +40,8 @@ impl Convex {
             self.emitter_radius * (j * 0.754877666).fract().sqrt(),
             j * 0.569840291,
         );
+        let aperture = self.rotation * aperture;
+        let emitter = self.rotation * emitter;
         ray.origin += aperture;
         // Thin positive lens: slope_out=(aperture-emitter)/gap - aperture/f.
         ray.direction =
@@ -88,6 +91,27 @@ impl Sources {
             weight: if per == 0 { 0. } else { 1. / per as f64 },
         })
     }
+    pub fn aimed(input: &[f32], directions: &[f32], count: usize) -> Result<Self, String> {
+        let mut src = Self::led(input, count)?;
+        if directions.len() != 3 * src.modules {
+            return Err("One direction per LED required".into());
+        }
+        for (lamp, xyz) in src
+            .lamps
+            .iter_mut()
+            .flatten()
+            .zip(directions.chunks_exact(3))
+        {
+            let (ray, lens) = lamp;
+            let d = V::new(xyz[0] as f64, xyz[1] as f64, xyz[2] as f64)
+                .try_normalize()
+                .ok_or("Invalid LED direction")?;
+            // Rotate the entire aperture and emitter, not just the central ray.
+            lens.rotation = glam::DQuat::from_rotation_arc(ray.direction, d);
+            ray.direction = d;
+        }
+        Ok(src)
+    }
     fn lamp(input: &[f32]) -> Result<(Ray, Convex), String> {
         let &[x, y, z, axis, diameter, focal, gap, emitter] = input else {
             return Err("Expected 8 LED parameters".into());
@@ -110,6 +134,7 @@ impl Sources {
             intensity: 1.,
         };
         let lens = Convex {
+            rotation: glam::DQuat::IDENTITY,
             radius: f64::from(diameter) / 2.,
             curvature: 1. / f64::from(gap) - 1. / f64::from(focal),
             emitter_radius: f64::from(emitter) / 2.,

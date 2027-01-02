@@ -21,6 +21,7 @@ export type RigState = {
   preview: (message: string | null) => void;
   commit: (p: Piece) => void;
   lamp: number;
+  aim?: (part: Piece) => void;
   chooseLamp: (i: number, l?: LED) => void;
 };
 
@@ -408,6 +409,15 @@ export function rig(
     const hit = ray
       .intersectObjects(objects, true)
       .find((h) => h.object instanceof T.Mesh);
+    if (state.aim) {
+      press = undefined;
+      e.stopImmediatePropagation();
+      const target = state.project.pieces.find(
+        (p) => p.id === hit?.object.userData.id,
+      );
+      if (target) state.aim(target);
+      return;
+    }
     if (hit) {
       const lamp = hit.object.userData.module as number | undefined;
       const part = state.project.pieces.find(

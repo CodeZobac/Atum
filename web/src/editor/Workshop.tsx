@@ -4,6 +4,8 @@ import {
   pack,
   fitLED,
   ledInput,
+  aimed,
+  directions,
   standardLED,
   description,
 } from "./led";
@@ -86,6 +88,7 @@ export function Workshop({
 }) {
   const [history, save] = useState(start),
     [id, select] = useState<number | null>(start.now.pieces[0]?.id ?? null),
+    [aiming, setAiming] = useState(false),
     [lampIndex, focusLamp] = useState(0),
     [front, face] = useState(!start.now.frame),
     [clean, finish] = useState(false),
@@ -188,6 +191,7 @@ export function Workshop({
       grade: grade === "F2" ? 2 : grade ? 1 : 0,
       pieces: next.pieces,
       led: ledInput(next),
+      directions: directions(next),
       sleeve: next.frame
         ? new Float32Array([
             next.width,
@@ -244,6 +248,24 @@ export function Workshop({
     if (next)
       edit(pack(lamps.map((item, j) => (i === j ? fitLED(p, next) : item))));
   }
+  function target(part: Piece) {
+    try {
+      const next = aimed(p, led, part.position);
+      chooseLamp(lamp, next);
+      setAiming(false);
+    } catch (err) {
+      fail((err as Error).message);
+    }
+  }
+  useEffect(() => setAiming(false), [p, lamp, clean, sheet]);
+  useEffect(() => {
+    if (!aiming) return;
+    const cancel = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setAiming(false);
+    };
+    window.addEventListener("keydown", cancel);
+    return () => window.removeEventListener("keydown", cancel);
+  }, [aiming]);
   function addLamp() {
     const list = isLED ? lamps : [];
     for (const axis of [1, -1] as const)
@@ -301,10 +323,11 @@ export function Workshop({
       select,
       lamp: id === null ? lamp : -1,
       chooseLamp,
+      aim: aiming && isLED ? target : undefined,
       preview,
       commit: (part) => update(part),
     });
-  }, [p, id, lamp, front, clean, mode, snap, result, error]);
+  }, [p, id, lamp, front, clean, mode, snap, result, error, aiming]);
   function add(template: Piece, cursor?: { x: number; y: number }) {
     finish(false);
     let key = 1;
@@ -398,6 +421,18 @@ export function Workshop({
                 }}
               >
                 + Módulo LED
+              </button>
+            )}
+            {!clean && isLED && (
+              <button
+                disabled={blocked || !p.pieces.length}
+                aria-pressed={aiming}
+                onClick={() => {
+                  select(null);
+                  setAiming(!aiming);
+                }}
+              >
+                {aiming ? "Cancelar (Esc)" : `Apontar LED ${lamp + 1}`}
               </button>
             )}
             <button
@@ -533,6 +568,12 @@ export function Workshop({
                   : "Arrasta a peça para mover. Usa Rodar para a inclinar."}{" "}
                 · {snap ? 1 : 5}°
               </span>
+            </div>
+          )}
+          {aiming && (
+            <div className="aimPrompt" role="status">
+              LED {lamp + 1} · Toca num espelho ou prisma para apontar ao
+              centro.
             </div>
           )}
           <div className="status">
@@ -685,7 +726,7 @@ export function Workshop({
                 <button
                   key={x.id}
                   aria-pressed={x.id === id}
-                  onClick={() => select(x.id)}
+                  onClick={() => (aiming ? target(x) : select(x.id))}
                 >
                   #{x.id} {x.name}
                 </button>
@@ -873,6 +914,48 @@ export function Workshop({
               <p className="hint">
                 Arrasta o módulo na moldura ou ajusta as medidas abaixo.
               </p>
+              <strong>Orientação · LED {lamp + 1}</strong>
+              <div className="dimensions pair">
+                {(
+                  [
+                    ["pan", "No plano °", 180],
+                    ["tilt", "Inclinação °", 90],
+                  ] as const
+                ).map(([key, label, limit]) => (
+                  <Field
+                    key={key}
+                    label={label}
+                    value={led[key] ?? 0}
+                    change={(n) =>
+                      chooseLamp(lamp, {
+                        ...led,
+                        [key]: Math.max(-limit, Math.min(limit, n)),
+                      })
+                    }
+                  />
+                ))}
+              </div>
+              <p className="hint">
+                No plano: + para cima. Inclinação: + para a sala, − para o
+                painel.
+              </p>
+              <div className="row">
+                <button
+                  disabled={blocked || !p.pieces.length}
+                  aria-pressed={aiming}
+                  onClick={() => {
+                    select(null);
+                    setAiming(!aiming);
+                  }}
+                >
+                  {aiming ? "Cancelar alvo" : "Escolher alvo"}
+                </button>
+                <button
+                  onClick={() => chooseLamp(lamp, { ...led, pan: 0, tilt: 0 })}
+                >
+                  Repor ângulos
+                </button>
+              </div>
               <strong>Lente convexa</strong>
               <div className="row">
                 {([1, -1] as const).map((axis) => (

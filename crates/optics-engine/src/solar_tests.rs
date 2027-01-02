@@ -51,7 +51,7 @@ fn sun(e: &mut Engine, n: usize) {
 #[test]
 fn analytic_and_faces() {
     let mut e = Engine::new();
-    assert_eq!(contract_version(), 8);
+    assert_eq!(contract_version(), 9);
     sun(&mut e, 1);
     assert_eq!(e.hits[7], 4.);
     close(e.hits[1] as f64, 1. - 4.1 / SQRT3, 1e-4);
@@ -318,4 +318,31 @@ fn dual_modules_and_white_panel() {
     e.trace(1., 16.).unwrap();
     assert_eq!(e.hits[2], 0.);
     assert_eq!(e.energy()[5], 1.);
+}
+#[test]
+fn aimed_modules_rotate_the_whole_aperture() {
+    let a = [0., 0., 0., 1., 0.012, 0.03, 0.03, 0.];
+    let pair = a.repeat(2);
+    let dirs = [1., 2., 3., -1., 0., 0.];
+    for (i, ray) in Sources::aimed(&pair, &dirs, 128)
+        .unwrap()
+        .rays()
+        .enumerate()
+    {
+        let d = if i % 2 == 0 {
+            glam::DVec3::new(1., 2., 3.).normalize()
+        } else {
+            -glam::DVec3::X
+        };
+        assert!(ray.direction.distance(d) < 1e-12);
+        assert!(ray.origin.dot(d).abs() < 1e-10);
+        assert!(ray.origin.length() < 0.006001);
+    }
+    let mut e = Engine::new();
+    e.trace_aimed(&pair, &dirs, 128., 16.).unwrap();
+    assert_eq!(e.energy()[0], 2.);
+    for bad in [vec![], vec![0.; 6], vec![f32::NAN; 6]] {
+        assert!(e.trace_aimed(&pair, &bad, 128., 16.).is_err());
+        assert_eq!(e.energy()[0], 2.)
+    }
 }

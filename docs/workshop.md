@@ -21,9 +21,15 @@ W e H em metros. Medir ao centro da face refletora ou ao centroide do prisma. N�
 ## Edição
 
 - Selecionar pela lista ou diretamente na peça. Arrasta o corpo com **Mover**. Em **Rodar**, arrasta na horizontal para virar à esquerda/direita e na vertical para inclinar. Os botões permitem rodar nos três eixos em passos de 5° (1° com encaixe); −/+ alteram Z em 1 mm. Mover no plano XY ou usar Z na vista 3D. Rodar pelos anéis. Encaixe opcional de 1 mm / 1°. Para uma cota exata confirmar o campo com Enter. Escape cancela o gesto; um arrasto confirmado é uma alteração. Desfazer/refazer mantém até 100 alterações recentes.
-- O motor v8 aceita vários espelhos e até 16 prismas. As dimensões do prisma são base e extrusão. O encaixe geométrico testa os quatro ou seis vértices; admite ruído de 10⁻⁹ m no contacto com o quadro. Teste por eixos separadores: contacto entre peças não permitido, folga de 10⁻⁵ m para o vidro. Sobreposição só na vista frontal gera aviso. A validação final da sala, fonte, janela e traçado cabe ao [motor](contract.md).
+- O motor v9 aceita vários espelhos e até 16 prismas. As dimensões do prisma são base e extrusão. O encaixe geométrico testa os quatro ou seis vértices; admite ruído de 10⁻⁹ m no contacto com o quadro. Teste por eixos separadores: contacto entre peças não permitido, folga de 10⁻⁵ m para o vidro. Sobreposição só na vista frontal gera aviso. A validação final da sala, fonte, janela e traçado cabe ao [motor](contract.md).
 - Durante o gesto mantém-se a projeção anterior. Ao largar, confirma-se a revisão após simular, sem reduzir a amostragem. Repor fecha um aviso de edição rejeitada. Noite e zero raios são válidos. Hora local e fuso IANA seguem o [modelo solar](solar.md); horas repetidas ou inexistentes não são aceites.
 - Os nove cenários de laboratório continuam independentes do quadro. **Copiar para quadro** testa as dimensões iniciais sem redimensionar nem deslocar peças. Uma cena demasiado grande é recusada. **Quadro** abre o trabalho da sessão.
+
+## Apontar a uma peça
+
+Seleciona o módulo em **Luz** ou toca no corpo metálico. Escolhe **Apontar LED** e toca no espelho ou prisma, na vista frontal, em 3D ou na lista. **Esc** cancela. O feixe central aponta para o centro da peça nesse instante. Não há seguimento automático: se mudares a peça, volta a apontar. Uma peça intermédia pode intercetar o feixe e o dorso do espelho não reflete.
+
+**No plano** (−180° a +180°) roda desde o eixo do lado de montagem em direção a +Y para valores positivos. **Inclinação** (−90° a +90°) é positiva para a sala e negativa para o painel. **Repor ângulos** realinha o módulo com o eixo original. O pivô é o emissor. Um pequeno ajuste à posição pode ser necessário para o corpo caber. A ficha indica a posição final e os ângulos. Em JSON, `pan` e `tilt` são opcionais em graus; a ausência equivale a zero.
 
 ## LED integrado e lente convexa
 

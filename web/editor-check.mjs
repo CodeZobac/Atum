@@ -367,3 +367,59 @@ export async function frameLimits(page) {
   await page.reload();
   await ready();
 }
+export async function aimLED(page) {
+  const ready = async () => {
+    await page.locator(".workshop .primary:enabled").waitFor();
+    await page.evaluate(
+      () =>
+        new Promise((r) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => r())),
+        ),
+    );
+  };
+  const click = async (name) => {
+    await page.getByRole("button", { name, exact: true }).click();
+    await ready();
+  };
+  const field = (name) => page.getByLabel(name, { exact: true });
+  const angle = async () => Number(await field("No plano °").inputValue());
+  const stats = () =>
+    page.locator("canvas").evaluate((c) => JSON.parse(c.dataset.stats));
+  await ready();
+  await click("Frente");
+  await field("Prisma Clássico").dragTo(page.locator("canvas"), {
+    targetPosition: { x: 450, y: 264 },
+  });
+  await ready();
+  assert.equal((await stats()).diagnostics[7], 0);
+  await click("Apontar LED 1");
+  await page.mouse.click(450, 264);
+  await ready();
+  assert((await angle()) > 10);
+  assert((await stats()).diagnostics[7] > 0);
+  await click("Desfazer");
+  assert.equal(await angle(), 0);
+  await click("Refazer");
+  assert((await angle()) > 10);
+  await field("+ Espelho").dragTo(page.locator("canvas"), {
+    targetPosition: { x: 500, y: 540 },
+  });
+  await ready();
+  await click("Apontar LED 1");
+  await page.mouse.click(500, 540);
+  await ready();
+  assert((await angle()) < -10);
+  await click("Escolher alvo");
+  await page.keyboard.press("Escape");
+  await page.locator(".aimPrompt").waitFor({ state: "hidden" });
+  const tilt = field("Inclinação °");
+  await tilt.fill("12");
+  await tilt.press("Enter");
+  await ready();
+  assert.equal(await tilt.inputValue(), "12");
+  await click("Repor ângulos");
+  assert.equal(await angle(), 0);
+  assert.equal(await tilt.inputValue(), "0");
+  await page.reload();
+  await ready();
+}

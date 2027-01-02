@@ -13,7 +13,7 @@ const CAP: usize = 2000 * spectral::BUDGET;
 const STRIDE: usize = 10;
 #[wasm_bindgen]
 pub fn contract_version() -> u32 {
-    8
+    9
 }
 #[wasm_bindgen]
 pub fn vector_probe() -> f32 {
@@ -146,6 +146,16 @@ impl Engine {
     pub fn trace_led(&mut self, input: &[f32], count: f64, limit: f64) -> Result<(), String> {
         let (n, b) = counts(count, limit)?;
         self.publish(Sources::led(input, n)?, b)
+    }
+    pub fn trace_aimed(
+        &mut self,
+        input: &[f32],
+        directions: &[f32],
+        count: f64,
+        limit: f64,
+    ) -> Result<(), String> {
+        let (n, b) = counts(count, limit)?;
+        self.publish(Sources::aimed(input, directions, n)?, b)
     }
     pub fn trace_solar(
         &mut self,

@@ -1,8 +1,10 @@
-# WASM ↔ Three.js · v8
+# WASM ↔ Three.js · v9
 
-Right-handed metres, +Y up, board XY at Z=0, +Z into room. Directions describe propagation. `contract_version() = 8`, `vector_probe() = 5`. Use the memory returned by generated `init()`. The loader verifies the legacy golden record, a two-leg mirror record, a seven-entry glass probe, a solar wall record and darkness before mounting.
+Right-handed metres, +Y up, board XY at Z=0, +Z into room. Directions describe propagation. `contract_version() = 9`, `vector_probe() = 5`. Use the memory returned by generated `init()`. The loader verifies the legacy golden record, a two-leg mirror record, a seven-entry glass probe, a solar wall record and darkness before mounting.
 
 ## Integrated LED
+
+`trace_aimed(input, directions, count, limit)` accepts the same lens records as `trace_led` plus one finite nonzero XYZ direction per module in a separate Float32Array. The lens centre is the emitter pivot plus the gap along that direction. Both the emitter disk and aperture rotate with the optical axis. Invalid directions fail before publishing. The original axial API remains available.
 
 `trace_led(Float32Array([lensX,y,z,axis,diameter,focal,gap,emitterDiameter]),count,limit)` uses metres, axis +1 or −1 along X. Set `set_solar_mode(true)` before editing non-manual optics to suppress dormant manual-grid checks. The focal length is **positive**. Rays start at the convex lens principal plane. For transverse aperture vector h and emitter offset u, outgoing slope is (h−u)/gap − h/focal. Equal-area aperture samples and a small circular white emitter approximate a thin lens. Concatenate 1–8 eight-float records. The ray budget is rounded down to a multiple of module count and samples are interleaved. Each active module emits one relative unit for nonzero count; budget must be zero or at least the number of modules. The same hit, spectral, interaction and energy limits apply. No absolute illuminance, spectral calibration, losses, housing shadows or return paths through the lens are modelled.
 

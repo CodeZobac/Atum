@@ -257,13 +257,19 @@ function checkProject(p: Project, legacy = false): string[] {
     fields(
       led,
       "enabled axis y z diameter focal gap emitter" +
-        (led?.inset !== undefined ? " inset" : ""),
+        (led?.inset !== undefined ? " inset" : "") +
+        (led?.pan !== undefined ? " pan" : "") +
+        (led?.tilt !== undefined ? " tilt" : ""),
       "LED",
     );
     const { enabled, axis, y, z, diameter, focal, gap, emitter } = led;
     requireValid(
       typeof enabled === "boolean" &&
         enabled === p.led?.enabled &&
+        (led.pan === undefined ||
+          (Number.isFinite(led.pan) && Math.abs(led.pan) <= 180)) &&
+        (led.tilt === undefined ||
+          (Number.isFinite(led.tilt) && Math.abs(led.tilt) <= 90)) &&
         Number.isFinite(led.inset ?? 0.002) &&
         (led.inset === undefined ||
           (led.inset !== null && led.inset >= 0.002)) &&
@@ -282,15 +288,20 @@ function checkProject(p: Project, legacy = false): string[] {
       "Lente convexa: a focal e a distância devem ser positivas e pelo menos iguais ao diâmetro (mín. 1 mm). Emissor entre 0 e o diâmetro da lente.",
     );
     if (enabled) {
-      requireValid(
-        gap + (led.inset ?? 0.002) + diameter * 0.12 < p.width &&
-          Math.abs(y) + diameter / 2 < p.height / 2 &&
-          z >= diameter / 2 &&
-          z + diameter / 2 < 4 &&
-          (legacy || !p.frame || z + diameter / 2 <= p.frame.depth + tolerance),
-        "O conjunto LED e lente não cabe na abertura. Ajusta a posição ou o diâmetro.",
-      );
       const bounds = box(p.width, led);
+      const depth =
+        legacy && led.pan === undefined && led.tilt === undefined
+          ? 4
+          : (p.frame?.depth ?? 4);
+      requireValid(
+        bounds[0][0] >= -p.width / 2 - tolerance &&
+          bounds[0][1] <= p.width / 2 + tolerance &&
+          bounds[1][0] >= -p.height / 2 - tolerance &&
+          bounds[1][1] <= p.height / 2 + tolerance &&
+          bounds[2][0] >= -tolerance &&
+          bounds[2][1] <= depth + tolerance,
+        "Sem espaço para esta orientação. Ajusta o ângulo ou a profundidade.",
+      );
       for (const other of boxes)
         requireValid(
           bounds.some(

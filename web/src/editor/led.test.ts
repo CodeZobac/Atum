@@ -50,3 +50,34 @@ it("keeps each factory lamp on its own rail and rejects overlapping modules", ()
     validate({ ...blank, extraLEDs: Array(8).fill(second) }),
   ).toThrow();
 });
+import { aimed, direction, lens, fitLED, box, directions } from "./led";
+import { Vector3 } from "three";
+it("aims from both rails at a 3D centre, refitting the barrel if necessary", () => {
+  for (const axis of [1, -1] as const) {
+    const target: [number, number, number] = [0, 0.145, 0.046];
+    const led = aimed(blank, { ...standardLED, axis }, target);
+    expect(
+      direction(led).distanceTo(
+        new Vector3(...target).sub(lens(blank.width, led)).normalize(),
+      ),
+    ).toBeLessThan(1e-7);
+    expect(led.pan).toBeGreaterThan(0);
+    expect(led.tilt).toBeGreaterThan(0);
+    const project = parse(JSON.stringify({ ...blank, led }));
+    expect(project.led).toEqual(led);
+    expect(directions(project)![0] * axis).toBeGreaterThan(0);
+  }
+});
+it("fits vertical, backward and tilted cartridges and rejects invalid saved angles", () => {
+  for (const pan of [-180, -90, 20, 160])
+    for (const tilt of [-90, -15, 0, 90]) {
+      const led = fitLED(blank, { ...standardLED, pan, tilt });
+      expect(validate({ ...blank, led })).toEqual([]);
+      expect(box(blank.width, led)[2][0]).toBeGreaterThanOrEqual(-1e-9);
+    }
+  for (const patch of [{ pan: 181 }, { tilt: -91 }, { tilt: null }])
+    expect(() =>
+      parse(JSON.stringify({ ...blank, led: { ...standardLED, ...patch } })),
+    ).toThrow();
+  expect(() => aimed(blank, standardLED, [-0.29, 0, 0.03])).toThrow();
+});
