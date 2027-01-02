@@ -47,6 +47,7 @@ pub struct Prism {
     pub triangles: [Triangle; 8],
     pub normals: [V; 5],
     pub indices: [f64; 7],
+    pub fine_indices: [f64; crate::spectral::FINE_BANDS],
 }
 impl Prism {
     pub fn new(a: &[f32]) -> Result<Self, String> {
@@ -103,6 +104,9 @@ impl Prism {
             points,
             triangles,
             normals,
+            fine_indices: std::array::from_fn(|j| {
+                index(a[10] as usize, crate::spectral::fine_nm(j).into())
+            }),
             indices: NM.map(|nm| index(a[10] as usize, nm.into())),
         })
     }

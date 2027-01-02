@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
+async function expand(page, name) {
+  const summary = page
+    .locator(".fold>summary")
+    .filter({ hasText: name })
+    .first();
+  if (!(await summary.evaluate((s) => s.parentElement.open)))
+    await summary.click();
+}
 export async function editor(page) {
   const button = (name) => page.getByRole("button", { name, exact: true }),
     click = (name) => button(name).click(),
@@ -48,7 +56,7 @@ export async function editor(page) {
   const initial = await stats();
   assert(initial.hits > 200 && initial.diagnostics[7] > 0);
   await save("front");
-  await click("3D");
+  await click("Inclinar");
   await frame();
   await save("inspection");
   await click("Frente");
@@ -157,6 +165,7 @@ export async function editor(page) {
   assert.equal(await page.locator("tbody tr").count(), 5);
   await pdf("multi");
   await click("← Editar");
+  await expand(page, "Projeto e ficheiros");
   await click("← Laboratório");
   await page.locator("canvas[data-stats]").waitFor();
 }
@@ -166,6 +175,7 @@ export async function palette(page) {
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).click();
   await ready();
+  await expand(page, "Dimensões da moldura");
   for (const [label, n] of [
     ["Largura (mm)", 800],
     ["Altura (mm)", 500],
@@ -209,8 +219,7 @@ export async function palette(page) {
   const before = await calculations();
   await click("Resultado");
   await click("Ver sala");
-  await click("Enquadrar moldura");
-  await click("Voltar à edição");
+  await click("Moldura");
   assert.equal(await calculations(), before);
   await click("Ficha");
   const event = page.waitForEvent("download");
@@ -228,6 +237,7 @@ export async function palette(page) {
   assert(Math.abs(part.position[0] + (100 * 0.844) / 830) < 0.001);
   assert.equal(frame.light.beams, false);
   await click("← Editar");
+  await expand(page, "Na moldura");
   await click("Remover");
   await ready();
   await click("Prisma Mini");
@@ -235,6 +245,7 @@ export async function palette(page) {
   await click("Desfazer");
   await ready();
   assert(await tile.isEnabled());
+  await expand(page, "Projeto e ficheiros");
   await click("← Laboratório");
   await page.locator("canvas[data-stats]").waitFor();
 }
@@ -245,7 +256,8 @@ export async function solarDay(page) {
     page.getByRole("button", { name, exact: true }).click();
   const ready = () => page.locator(".workshop .primary:enabled").waitFor();
   await ready();
-  await click("Experimentar Tríptico · 3 prismas");
+  await expand(page, "Projeto e ficheiros");
+  await click("Tríptico · Lisboa");
   await ready();
   await click("Dia solar");
   await click("Analisar o dia inteiro");
@@ -285,6 +297,7 @@ export async function led(page) {
     page.locator("canvas").evaluate((c) => JSON.parse(c.dataset.stats));
   const gap = page.getByLabel("LED–lente (mm)", { exact: true });
   await ready();
+  await expand(page, "Luz ·");
   assert.equal(await gap.inputValue(), "30");
   await click("Prisma Clássico");
   await ready();
@@ -295,6 +308,7 @@ export async function led(page) {
   await page.getByText(/foco a 60 mm/).waitFor();
   await click("Colimar");
   await ready();
+  await expand(page, "Luz ·");
   assert.equal(await gap.inputValue(), "30");
   await click("← Direita");
   await ready();
@@ -348,6 +362,7 @@ export async function frameLimits(page) {
   await drag(100, 400, 70, -65);
   assert.equal(await page.getByLabel("Do aro (mm)").count(), 0);
   assert((await val("Y do centro (mm)")) > 20);
+  await expand(page, "Luz ·");
   await click("+ LED");
   assert.equal((await stats()).energy[0], 2);
   await page.getByRole("button", { name: "Ficha", exact: true }).click();
@@ -409,6 +424,7 @@ export async function aimLED(page) {
   await page.mouse.click(500, 540);
   await ready();
   assert((await angle()) < -10);
+  await expand(page, "Luz ·");
   await click("Escolher alvo");
   await page.keyboard.press("Escape");
   await page.locator(".aimPrompt").waitFor({ state: "hidden" });
@@ -457,6 +473,7 @@ export async function lockLED(page) {
   await ready();
   await click("Frente");
   await click("Prisma Clássico");
+  await expand(page, "Luz ·");
   await click("Fixar em #1");
   assert.equal(await select.inputValue(), "1");
   await drag(465, 400, 490, 275);
@@ -476,6 +493,7 @@ export async function lockLED(page) {
   assert.equal(await select.inputValue(), "1");
   await page.mouse.click(490, 275);
   await ready();
+  await expand(page, "Na moldura");
   await click("Remover");
   assert.equal(await select.inputValue(), "");
   await click("Desfazer");
@@ -523,6 +541,7 @@ export async function mirrorPath(page) {
     assert(Math.abs(s.energy[6] - 0.9 ** (i + 1)) < 0.0001);
   }
   await click("Concluir percurso");
+  await expand(page, "Luz ·");
   await click("Retirar último");
   assert(Math.abs((await stats()).energy[6] - 0.81) < 0.0001);
   await click("Desfazer");
@@ -561,9 +580,11 @@ export async function woodRails(page) {
   await ready();
   await click("Frente");
   await drag(100, 400, 465, 400);
+  await expand(page, "Luz ·");
   await selected("Esquerda →");
   await drag(100, 400, 465, 136);
   await selected("Topo");
+  await expand(page, "Luz ·");
   await click("Base");
   await selected("Base");
   await click("← Direita");
@@ -594,7 +615,7 @@ export async function rainbowAssembly(page) {
   const { readFile } = await import("node:fs/promises");
   const open = async (file) => {
     await page.locator("input[type=file]").setInputFiles(file);
-    await page.locator(".rainbowTool").waitFor();
+    await page.locator(".solve:enabled").waitFor();
     await ready();
   };
   const save = async () => {
@@ -609,22 +630,43 @@ export async function rainbowAssembly(page) {
     fileURLToPath(new URL("../docs/dispersion-study.json", import.meta.url)),
   );
   const initial = await save();
-  const before = (await stats()).spectrum;
-  await click("Maximizar arco-íris");
-  await page.getByText(/Mira otimizada/).waitFor();
+  await click("Sala");
+  await page.mouse.move(465, 400);
+  await page.mouse.down();
+  await page.mouse.move(513, 431, { steps: 3 });
+  await page.mouse.up();
   await ready();
-  const after = (await stats()).spectrum;
-  assert(after.score > before.score);
-  assert(after.width < after.span);
+  assert(Number(await page.getByLabel("Da esquerda (cm)").inputValue()) > 300);
+  await click("Centrar");
+  await click("Moldura");
+  await click("Desenhar no painel");
+  await page.mouse.move(275, 245);
+  await page.mouse.down();
+  await page.mouse.move(520, 290);
+  await page.mouse.up();
+  await page.getByText(/Segmento pedido/).waitFor();
+  await page.keyboard.press("Escape");
+  await click("Maximizar arco-íris");
+  await page.getByLabel("Superfície", { exact: true }).selectOption("1");
+  await page.getByLabel("Precisão", { exact: true }).selectOption("fine");
+  const box = await page.locator(".targetMap svg").boundingBox(),
+    cx = box.x + box.width / 2,
+    cy = box.y + box.height / 2;
+  await page.mouse.move(cx + 0.28 * box.height, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx + 0.36 * box.height, cy);
+  await page.mouse.up();
+  await click("Encontrar soluções");
+  await page.locator(".variant").first().waitFor({ timeout: 90000 });
+  assert((await page.locator(".variant").count()) <= 3);
+  await click("Aplicar solução");
   const next = await save();
-  assert.notDeepEqual(next.data.pieces[2].q, initial.data.pieces[2].q);
-  assert.notDeepEqual(next.data.pieces[1].q, initial.data.pieces[1].q);
-  for (const [i, m] of next.data.pieces.entries()) {
-    for (const key of m.type === "prism"
-      ? ["width", "height"]
-      : ["position", "width", "height"])
-      assert.deepEqual(m[key], initial.data.pieces[i][key]);
-  }
+  assert.equal(next.data.design.goal.face, 1);
+  assert.equal(next.data.design.goal.quality, "fine");
+  assert(next.data.design.goal.line);
+  assert.equal((await stats()).sources, 400);
+  assert.equal(next.data.pieces[2].width, initial.data.pieces[2].width);
+  assert(next.data.design.span > 0);
   await click("Action");
   const dialog = page.getByRole("dialog");
   assert((await dialog.innerText()).includes("X 48,000"));
@@ -641,16 +683,11 @@ export async function rainbowAssembly(page) {
   assert.equal(sheets.getPageCount(), 8);
   await page.keyboard.press("Escape");
   await click("Desfazer");
-  assert(Math.abs((await stats()).spectrum.score - before.score) < 1e-5);
-  await page.getByLabel("Permitir mover o prisma").uncheck();
-  await click("Maximizar arco-íris");
-  await page.getByText(/Mira otimizada/).waitFor();
-  await ready();
-  assert.deepEqual((await save()).data.pieces[2], initial.data.pieces[2]);
+  assert.equal((await save()).data.design, undefined);
   await page.reload();
   await ready();
   await open(next.file);
-  assert(Math.abs((await stats()).spectrum.score - after.score) < 1e-5);
+  assert.deepEqual((await save()).data.design, next.data.design);
   await click("Ver projeção");
   await page.getByText("Voltar à edição", { exact: true }).waitFor();
   await page.reload();

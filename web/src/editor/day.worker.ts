@@ -1,3 +1,4 @@
+import { roomBounds, mounting } from "./roomModel";
 import { load } from "../engine/load";
 import { solar } from "../engine/solar";
 import { recordsFor } from "./scene";
@@ -13,6 +14,7 @@ self.onmessage = async ({ data: p }: MessageEvent<Project>) => {
       const l = p.light,
         { input, shape } = recordsFor(p.pieces);
       e.set_solar_mode(true);
+      e.set_room(roomBounds(p));
       if (p.frame)
         e.set_frame(
           new Float32Array([p.width, p.height, p.frame.rim, p.frame.depth]),
@@ -20,8 +22,8 @@ self.onmessage = async ({ data: p }: MessageEvent<Project>) => {
       e.set_mirrors(input);
       e.set_prisms(shape);
       const aperture = new Float32Array([
-        l.wx,
-        l.wy,
+        l.wx - mounting(p).x,
+        l.wy + 2 - mounting(p).height,
         l.width,
         l.apertureHeight,
       ]);

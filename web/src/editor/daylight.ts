@@ -24,7 +24,7 @@ export function timeLabel(min: number) {
 }
 export function scanKey(p: Project) {
   const { time, beams, spots, exposure, ...light } = p.light;
-  return JSON.stringify([p.width, p.height, p.frame, p.pieces, light]);
+  return JSON.stringify([p.width, p.height, p.frame, p.mount, p.pieces, light]);
 }
 // Compare the strongest blue, green and red arrivals of ONE launch sample
 // on ONE face. Never infer colour separation from unrelated white rays.

@@ -157,6 +157,25 @@ impl Engine {
         let (n, b) = counts(count, limit)?;
         self.publish(Sources::aimed(input, directions, n)?, b)
     }
+    /// Aimed LEDs with an approximate 31-band white LED spectrum at first glass.
+    /// At most 400 shared launches, rounded down to a whole number per lamp.
+    pub fn trace_fine(
+        &mut self,
+        input: &[f32],
+        directions: &[f32],
+        count: f64,
+        limit: f64,
+    ) -> Result<(), String> {
+        let (n, b) = counts(count, limit)?;
+        if n > spectral::FINE_MAX {
+            return Err("Fine LED mode supports at most 400 launches".into());
+        }
+        self.publish_with_spectrum(
+            Sources::aimed(input, directions, n)?,
+            b,
+            Some(&spectral::white_led()),
+        )
+    }
     pub fn trace_solar(
         &mut self,
         window: &[f32],
@@ -344,6 +363,14 @@ impl Engine {
         Ok(())
     }
     fn publish(&mut self, sources: Sources, limit: usize) -> Result<(), String> {
+        self.publish_with_spectrum(sources, limit, None)
+    }
+    fn publish_with_spectrum(
+        &mut self,
+        sources: Sources,
+        limit: usize,
+        fine: Option<&[f64; spectral::FINE_BANDS]>,
+    ) -> Result<(), String> {
         sources.validate(&self.room, &self.prisms)?;
         let (room, mirrors, prisms, work) =
             (&self.room, &self.mirrors, &self.prisms, &mut self.work);
@@ -354,7 +381,12 @@ impl Engine {
                     mirrors,
                     prisms,
                     limit,
-                    budget: spectral::BUDGET,
+                    fine,
+                    budget: if fine.is_some() {
+                        spectral::FINE_BUDGET
+                    } else {
+                        spectral::BUDGET
+                    },
                 }
                 .run(work, sources, output)
             } else {

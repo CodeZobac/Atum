@@ -1,6 +1,5 @@
 use crate::{
     intersection::{nearest, Hit},
-    prism::{NM, RGB},
     scene::*,
     sources::Sources,
     CAP, STRIDE,
@@ -50,12 +49,12 @@ impl Output<'_> {
         source: usize,
         ray: Ray,
         h: &Hit,
-        band: Option<usize>,
+        band: Option<(u16, [f32; 3])>,
         power: f64,
     ) -> Result<(), String> {
         let [x, y, z] = h.point.as_vec3().to_array();
         let [a, b, c] = ray.origin.as_vec3().to_array();
-        let [r, g, blue] = band.map_or(ray.rgb, |j| RGB[j]);
+        let [r, g, blue] = band.map_or(ray.rgb, |(_, rgb)| rgb);
         let intensity = (power * self.weight) as f32;
         let beam = [a, b, c, x, y, z, r, g, blue, intensity];
         if s.segments >= CAP || !beam.iter().all(|v| v.is_finite()) || intensity <= 0. {
@@ -71,7 +70,7 @@ impl Output<'_> {
         if h.kind == Kind::Wall {
             let face = (h.surface_id - WALL_BASE) as usize;
             if let Some((_, hits)) = &mut self.buffers {
-                let nm = band.map_or(0., |j| NM[j] as f32);
+                let nm = band.map_or(0., |(nm, _)| nm as f32);
                 hits[s.walls * STRIDE..(s.walls + 1) * STRIDE].copy_from_slice(&[
                     x,
                     y,

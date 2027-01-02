@@ -1,0 +1,524 @@
+body:has(.workshop),
+body:has(main) {
+  background: #f1f3ef;
+  color: #213b38;
+  color-scheme: light;
+}
+.workshop {
+  --deep: #135e55;
+  --ink: #223d3b;
+  --line: #d7e1dc;
+  color: var(--ink);
+  background: #edf0ed;
+  font-family: system-ui, sans-serif;
+}
+.workshop aside {
+  background: #fcfdfa;
+  border-color: var(--line);
+  padding: 20px 22px;
+  box-shadow: -5px 0 20px #1e403708;
+  scrollbar-width: thin;
+}
+.workshop header {
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 16px;
+}
+.workshop header strong {
+  color: #173f38;
+  font:
+    italic 38px Georgia,
+    serif;
+  letter-spacing: -2px;
+}
+.workshop button,
+.inverse button,
+.preview nav button {
+  font: 500 12px/1.4 system-ui;
+  border: 1px solid #d5ded9;
+  border-radius: 8px;
+  background: white;
+  color: #244540;
+  padding: 7px 10px;
+  transition: background 0.15s;
+}
+.workshop button:hover,
+.inverse button:hover,
+.workshop button[aria-pressed="true"],
+.inverse button[aria-pressed="true"] {
+  background: #e2f3ea;
+  color: #154e40;
+  border-color: #87b8a3;
+}
+.workshop button:disabled,
+.inverse button:disabled {
+  opacity: 0.46;
+  cursor: not-allowed;
+}
+.workshop .views,
+.workshop .tools,
+.workshop .status,
+.workshop .fine {
+  background: #fffffff5;
+  border: 1px solid #d2dcd6;
+  box-shadow: 0 4px 14px #26382f12;
+  border-radius: 12px;
+  color: #405852;
+}
+.workshop .views {
+  position: absolute;
+  left: 16px;
+  top: 16px;
+  padding: 4px;
+  display: flex;
+  z-index: 2;
+}
+.workshop .tools {
+  left: auto;
+  top: 8px;
+  right: 16px;
+  max-width: calc(100% - 205px);
+  padding: 4px;
+  gap: 2px;
+  justify-content: flex-end;
+}
+.workshop .tools button,
+.workshop .views button {
+  border-color: transparent;
+  background: transparent;
+  padding: 6px 9px;
+}
+.workshop .views button[aria-pressed="true"],
+.workshop .actionBtn,
+.workshop .solve,
+.inverse .go,
+.assembly footer button {
+  background: #155d52;
+  color: white;
+  border-color: #155d52;
+}
+.workshop .solve {
+  width: 100%;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 13px;
+  margin: 12px 0 4px;
+  background: linear-gradient(100deg, #125e55, #216960);
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-image: linear-gradient(
+      90deg,
+      #d88767,
+      #e1c268,
+      #65aa95,
+      #7497cc,
+      #9979ac
+    )
+    1;
+  border-image-width: 0 0 3px;
+}
+.workshop .solve:hover,
+.workshop .actionBtn:hover,
+.inverse .go:hover {
+  background: #0e453d;
+  color: white;
+}
+.workshop .sample {
+  border: 0;
+  padding: 0;
+  text-decoration: underline;
+  color: #175e51;
+}
+.workshop .fold {
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 0 0 2px;
+}
+.workshop .fold > summary {
+  cursor: pointer;
+  list-style: none;
+  font: 600 14px system-ui;
+  color: #243e3b;
+  padding: 15px 0;
+}
+.workshop .fold > summary:after {
+  content: "+";
+  float: right;
+  color: #4c6b64;
+  font-size: 16px;
+}
+.workshop .fold[open] > summary:after {
+  content: "−";
+}
+.workshop .fold[open] {
+  padding-bottom: 12px;
+}
+.workshop .fold details summary,
+.workshop .fine b,
+.workshop aside strong,
+.workshop .designResult b {
+  color: #234f47;
+}
+.workshop .fold h3,
+.workshop .roomCard h3,
+.workshop small,
+.inverse small,
+.inverse h3 {
+  font: 600 10px/1.5 system-ui;
+  letter-spacing: 0.1em;
+  color: #526e67;
+  text-transform: uppercase;
+  border: 0;
+  margin: 7px 0 6px;
+  padding: 0;
+}
+.workshop .fold h3:first-child,
+.workshop .fold #light-controls {
+  display: none;
+}
+.workshop .fold label,
+.workshop .fold input,
+.workshop .fold select,
+.workshop .roomCard label,
+.workshop .roomCard input,
+.workshop .hint,
+.workshop .profiles button span,
+.workshop .catalog button span,
+.workshop .glass button span,
+.workshop .day,
+.workshop .fold .pathSummary,
+.workshop .summaryLight,
+.workshop .catalog button b,
+.workshop .fold summary {
+  font-family: system-ui;
+  color: #425d57;
+}
+.workshop aside input:not([type="range"]),
+.workshop aside select,
+.inverse input[type="number"],
+.inverse select {
+  background: #f3f6f2;
+  border: 1px solid #d7e0db;
+  border-radius: 6px;
+  padding: 6px;
+  min-width: 0;
+  color: #183a33;
+  font-size: 13px;
+}
+.workshop .catalog button,
+.workshop .profiles button,
+.workshop .glass button,
+.workshop .summaryLight,
+.workshop .day,
+.workshop .pathSummary,
+.workshop .roomCard,
+.workshop .designResult {
+  background: #f4f7f4;
+  color: #284e48;
+  border-color: #d8e1dc;
+}
+.workshop .roomCard,
+.workshop .designResult {
+  border-radius: 10px;
+  padding: 13px;
+  font-size: 13px;
+  margin: 10px 0;
+}
+.roomCard p {
+  margin: 12px 0;
+}
+.roomCard button {
+  margin: 12px 4px 0 0;
+}
+.designResult button {
+  margin: 7px 0 0;
+}
+.workshop .roomCard label {
+  grid-template-columns: minmax(0, 1.6fr) 1fr;
+  height: 40px;
+}
+.workshop .roomCard input {
+  width: 100%;
+}
+.workshop .status {
+  left: 16px;
+  bottom: 15px;
+  padding: 8px 13px;
+  font: 12px system-ui;
+}
+.workshop [role="alert"],
+.workshop .clearance {
+  color: #94361c;
+}
+.workshop .tools button[aria-pressed="true"],
+.workshop aside button[aria-pressed="true"] {
+  background: #dcede7;
+  color: #104f44;
+  border-color: #abcabe;
+}
+.workshop .fine {
+  bottom: 15px;
+}
+.preview nav,
+.assembly header,
+.assembly footer {
+  background: #e9f0ec;
+  color: #1c463d;
+}
+.assembly header small {
+  color: #41746c;
+}
+.inverse[open] {
+  color-scheme: light;
+  display: block;
+  margin: auto;
+  background: #fffefa;
+  border-radius: 18px;
+  width: min(950px, 96vw);
+  max-height: 94dvh;
+  overflow: auto;
+  color: #183e38;
+  padding: 24px;
+  box-shadow: 0 22px 80px #15392f3d;
+  font: 14px/1.45 system-ui;
+}
+.inverse::backdrop {
+  background: #142e2d66;
+  backdrop-filter: blur(4px);
+}
+.inverse header,
+.inverse footer,
+.targetMap > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.inverse h2 {
+  font:
+    normal 29px/1.25 Georgia,
+    serif;
+  margin-top: 4px;
+}
+.inverse header button {
+  font-size: 22px;
+  padding: 3px 12px;
+}
+.inverse h3 {
+  margin-top: 17px;
+}
+.invBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr);
+  gap: 26px;
+  padding: 18px 0;
+}
+.invBody label {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr;
+  height: auto;
+  gap: 8px;
+  margin: 9px 0;
+  font: 13px system-ui;
+}
+.invBody label.tick {
+  display: flex;
+}
+.inverse input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: #155d52;
+}
+.inverse fieldset {
+  min-width: 0;
+}
+.inverse p {
+  color: #526660;
+  margin: 12px 0;
+  font-size: 13px;
+}
+.inverse .variant {
+  width: 100%;
+  display: block;
+  text-align: left;
+  font-size: 13px;
+  padding: 14px;
+  margin-bottom: 8px;
+  line-height: 1.7;
+}
+.inverse .variant b {
+  font-size: 16px;
+}
+.inverse [role="alert"] {
+  color: #9b401b;
+}
+.targetMap {
+  background: #edf3ef;
+  border-radius: 12px;
+  padding: 16px;
+}
+.targetMap svg {
+  display: block;
+  touch-action: none;
+  width: 100%;
+  height: clamp(185px, 32vh, 320px);
+  margin: 12px 0;
+}
+.targetMap span {
+  font-size: 12px;
+}
+.inverse footer {
+  border-top: 1px solid #dbe3de;
+  padding-top: 16px;
+  justify-content: flex-end;
+}
+.inverse .go {
+  padding: 11px 20px;
+  font-size: 14px;
+}
+.inverse progress {
+  flex: 1;
+  accent-color: #156258;
+}
+@media (max-width: 900px) {
+  .invBody {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .inverse[open] {
+    padding: 15px;
+  }
+  .inverse footer {
+    position: sticky;
+    bottom: -15px;
+    background: #fffefa;
+    padding: 10px 0;
+  }
+  .workshop .views {
+    left: 6px;
+    top: 6px;
+  }
+  .workshop .tools {
+    top: 45px;
+    left: 6px;
+    right: 6px;
+    max-width: calc(100% - 12px);
+    justify-content: flex-start;
+  }
+  .workshop .tools button,
+  .workshop .views button {
+    padding: 4px 6px;
+    font-size: 11px;
+  }
+  .workshop aside {
+    padding: 12px 16px;
+  }
+  .workshop .fine {
+    bottom: 2px;
+  }
+}
+.workshop .drawPanel {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+.workshop .cancelDraw {
+  position: absolute;
+  z-index: 5;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #135e55;
+  color: white;
+}
+.workshop .sketchBtn {
+  width: 100%;
+  margin: 4px 0 10px;
+}
+.workshop .fold {
+  border-top: 0;
+}
+.workshop .fold .glass button[aria-pressed="true"],
+.workshop .catalog button:enabled:hover,
+.workshop .tools button.inspect,
+.workshop .tools .inspect[aria-pressed="true"] {
+  background: #e1f0e9;
+  color: #145547;
+  border-color: #9fc4b5;
+}
+.workshop .profiles svg,
+.workshop .catalog svg {
+  color: #348c7e;
+}
+.workshop .catalog[data-glass="F2"] svg {
+  color: #9075bc;
+}
+.workshop .catalog button:last-child svg {
+  color: #5b8199;
+}
+.workshop .fine span,
+.workshop .day strong {
+  color: #34554c;
+}
+.workshop .day .event {
+  background: #f1f3ee;
+  color: #24534b;
+}
+.workshop .day .event:hover {
+  background: #d7ede5;
+}
+.workshop .fold > summary {
+  border-top: 0;
+}
+.workshop .tools button {
+  font-size: 11.5px;
+  padding: 6px 7px;
+}
+.workshop .tools {
+  right: 14px;
+}
+.workshop .assembly footer button {
+  color: #fff;
+}
+body:has(main) main aside {
+  background: #fbfcfa;
+  color: #23423b;
+  border-color: #ccdcd4;
+}
+main
+  aside
+  :is(
+    h3,
+    small,
+    output,
+    .hint,
+    .text-slate-300,
+    .text-slate-400,
+    .text-amber-200
+  ) {
+  color: #3d6257;
+}
+main aside :is(button, select, .field input) {
+  background: #eff5f0;
+  color: #21483d;
+  border-color: #bcd2c8;
+}
+main aside button[aria-pressed="true"] {
+  background: #dcece4;
+}
+main section {
+  color: #e8f4f0;
+}
+.workshop .newGlass {
+  color: #285747;
+}
+.workshop .fine + .status {
+  background: white;
+}
+.workshop .roomCard p {
+  line-height: 1.5;
+}

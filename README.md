@@ -72,6 +72,6 @@ Use `--solar-bench` for the nine Phase 4 configurations. Set `SOLAR_SHOTS` to an
 
 [Memory contract](docs/contract.md) · [Validation and limitations](docs/validation.md)
 
-### LED spectrum and assembly guide
+### Inverse design and assembly
 
-Import [the fixed-prism example](docs/dispersion-study.json), select **Maximizar arco-íris**, then **Ver projeção**. The search can rotate and shift the target prism by up to 1 cm while adjusting mirrors. Disable **Permitir mover o prisma** for a fixed prism. **Action** opens a step-by-step centimetre guide with an A4 guide and a full-size tiled PDF template. See [workshop notes](docs/workshop.md) for the coordinate convention, search constraints and display model.
+Use **Sala** to hang the frame and **Moldura** to edit the optics. Try **Projeto e ficheiros → Estudo LED · 2 espelhos**, then **Maximizar arco-íris → Parede direita**. Draw a target line and compare up to three measured alternatives. Choose **Fabrico** to check the finalists using 31 spectral bands. **Action** downloads the assembly guide and tiled 1:1 template. See [workshop notes](docs/workshop.md) for limits and coordinate conventions.
