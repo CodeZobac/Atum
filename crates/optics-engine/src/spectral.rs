@@ -1,5 +1,5 @@
 use crate::{
-    prism::Prism,
+    prism::{Prism, NM, RGB},
     scene::*,
     sources::Sources,
     tracing::{reflect, Output, Stats},
@@ -8,7 +8,41 @@ use glam::DVec3 as V;
 use std::{cmp::Ordering, collections::BinaryHeap};
 const FLOOR: f64 = 0.0001;
 pub const BUDGET: usize = 64;
-const PENDING: usize = 14 + BUDGET - 1;
+pub const FINE_MAX: usize = 400;
+pub const FINE_BUDGET: usize = 320;
+pub const FINE_BANDS: usize = 31;
+const _: () = assert!(FINE_MAX * FINE_BUDGET <= crate::CAP);
+// First split can enqueue two children per band; later legs add at most one net.
+const PENDING: usize = 2 * FINE_BANDS + FINE_BUDGET - 1;
+
+pub fn fine_nm(j: usize) -> u16 {
+    400 + 10 * j as u16
+}
+
+/// Approximate phosphor-converted white LED, not a calibrated lamp measurement.
+/// Gaussian blue pump (450 nm) + broad phosphor (570 nm), sampled at equal
+/// 10 nm intervals and normalized to unit radiant power, not luminous flux.
+pub fn white_led() -> [f64; FINE_BANDS] {
+    let weights: [f64; FINE_BANDS] = std::array::from_fn(|j| {
+        let nm = f64::from(fine_nm(j));
+        let gaussian = |peak: f64, sigma: f64| (-0.5 * ((nm - peak) / sigma).powi(2)).exp();
+        gaussian(450., 14.) + 0.72 * gaussian(570., 60.)
+    });
+    let sum = weights.iter().sum::<f64>();
+    weights.map(|w| w / sum)
+}
+
+// Interpolate the existing display palette only; dispersion uses actual nm.
+fn fine_color(j: usize) -> (u16, [f32; 3]) {
+    let nm = fine_nm(j);
+    let hi = NM.partition_point(|&v| v < nm);
+    let lo = hi - 1;
+    let t = f32::from(nm - NM[lo]) / f32::from(NM[hi] - NM[lo]);
+    (
+        nm,
+        std::array::from_fn(|c| (1. - t) * RGB[lo][c] + t * RGB[hi][c]),
+    )
+}
 #[derive(Default, Debug, PartialEq)]
 pub struct Ledger {
     pub wall: f64,
@@ -106,6 +140,7 @@ pub struct Scene<'a> {
     pub prisms: &'a [Prism],
     pub limit: usize,
     pub budget: usize,
+    pub fine: Option<&'a [f64; FINE_BANDS]>,
 }
 impl Scene<'_> {
     pub fn run(
@@ -150,7 +185,14 @@ impl Scene<'_> {
                         .fold(boundary, |best, g| g.nearer(p.ray, best))
                         .ok_or("Missing boundary")?
                 };
-                output.leg(&mut s, i, p.ray, &h, p.band, p.power)?;
+                let color = p.band.map(|j| {
+                    if self.fine.is_some() {
+                        fine_color(j)
+                    } else {
+                        (NM[j], RGB[j])
+                    }
+                });
+                output.leg(&mut s, i, p.ray, &h, color, p.power)?;
                 match h.kind {
                     Kind::Wall | Kind::Frame => continue,
                     Kind::Mirror(_) if d.dot(h.normal) >= 0. => {
@@ -207,10 +249,19 @@ impl Scene<'_> {
                     return Err("Inconsistent medium".into());
                 }
                 let normal = if entering { h.normal } else { -h.normal };
-                let bands = p.band.map_or(0..7, |j| j..j + 1);
-                let incident = p.power / bands.len() as f64;
+                let indices: &[f64] = if self.fine.is_some() {
+                    &glass.fine_indices
+                } else {
+                    &glass.indices
+                };
+                let bands = p.band.map_or(0..indices.len(), |j| j..j + 1);
                 for j in bands {
-                    let n = glass.indices[j];
+                    let incident = match (p.band, self.fine) {
+                        (Some(_), _) => p.power,
+                        (None, Some(weights)) => p.power * weights[j],
+                        (None, None) => p.power / indices.len() as f64,
+                    };
+                    let n = indices[j];
                     let (from, to) = if entering { (1., n) } else { (n, 1.) };
                     let (r, transmit) = interface(d, normal, from, to);
                     let rp = incident * r;
@@ -232,11 +283,24 @@ impl Scene<'_> {
                             s.light.entries += 1
                         } else {
                             s.light.exits += 1;
-                            if i == 0 && tp > s.light.bands[j][1] {
-                                s.light.bands[j] = [
-                                    t.dot(source.direction).clamp(-1., 1.).acos().to_degrees(),
-                                    tp,
-                                ]
+                            // Keep diagnostic slots at their legacy wavelengths.
+                            // Fine mode has no 380 nm sample, so that pair stays zero.
+                            if i == 0 {
+                                let nm = if self.fine.is_some() {
+                                    fine_nm(j)
+                                } else {
+                                    NM[j]
+                                };
+                                if let Some(k) = NM
+                                    .iter()
+                                    .position(|&v| v == nm)
+                                    .filter(|&k| tp > s.light.bands[k][1])
+                                {
+                                    s.light.bands[k] = [
+                                        t.dot(source.direction).clamp(-1., 1.).acos().to_degrees(),
+                                        tp,
+                                    ];
+                                }
                             }
                         }
                         work.push(child(t, tp, Some(j), entering.then_some(glass.id)), &mut s)?;

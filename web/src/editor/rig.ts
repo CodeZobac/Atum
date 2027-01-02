@@ -1,3 +1,5 @@
+import { interior } from "./interior";
+import { mounting, clampMount } from "./roomModel";
 import { frontOrbit } from "./frontOrbit";
 import { ledMesh } from "./ledMesh";
 import type { Spectrum } from "../editor/daylight";
@@ -13,6 +15,9 @@ import type { Piece, Project, LED } from "./types";
 
 export type RigState = {
   project: Project;
+  room: boolean;
+  angle: number;
+  hang: (m: { x: number; height: number }) => void;
   id: number | null;
   front: boolean;
   clean: boolean;
@@ -85,7 +90,7 @@ function boardSheet() {
     }
     c.font = "600 13px system-ui";
     c.textAlign = "center";
-    c.fillStyle = "#c3e5f1";
+    c.fillStyle = "#46635f";
     const mm = (v: number) => `${Number((1000 * v).toFixed(1))} mm`;
     c.fillText(mm(width), w / 2, h + 24 + offset);
     c.save();
@@ -171,6 +176,26 @@ export function rig(
   canvas: HTMLCanvasElement,
   schedule: () => void,
 ) {
+  const decor = interior();
+  scene.add(decor.root);
+  let hanging:
+    | {
+        id: number;
+        start: T.Vector3;
+        candidate?: { x: number; height: number };
+      }
+    | undefined;
+  const ghost = new T.LineSegments(
+    new T.EdgesGeometry(new T.PlaneGeometry()),
+    new T.LineBasicMaterial({
+      color: 0x148d7f,
+      depthTest: false,
+      transparent: true,
+    }),
+  );
+  ghost.renderOrder = 100;
+  ghost.visible = false;
+  scene.add(ghost);
   const front = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 30);
   front.position.z = 8;
   const panel = new T.Mesh(
@@ -221,6 +246,9 @@ export function rig(
   let direct: Direct | undefined;
   let fitted = "";
   const view = () => (state?.front === false ? camera : front);
+  controls.enablePan = false;
+  controls.enableZoom = false;
+  controls.enableRotate = false;
   function resize() {
     if (!state) return;
     const w = canvas.clientWidth,
@@ -251,12 +279,42 @@ export function rig(
       tag.material.needsUpdate = true;
     }
     tag.scale.set((map.image.width * unit) / 2, 23 * unit, 1);
-    const fitKey = [width, height, depth, w, h].join("/");
+    const { x: mx, height: my } = mounting(state.project);
+    decor.root.position.set(-mx, -my, 0);
+    decor.root.visible = state.room;
+    const fitKey = [
+      width,
+      height,
+      depth,
+      w,
+      h,
+      state.room,
+      mx,
+      my,
+      state.angle,
+    ].join("/");
+    if (state.room) {
+      frameOrbit(true);
+      const d = Math.max(
+        6.8,
+        3.55 / (camera.aspect * Math.tan((camera.fov * Math.PI) / 360)),
+      );
+      controls.maxDistance = Math.max(18, d + 1);
+      controls.target.set(-mx, 2 - my, 0);
+      camera.position.set(-mx, 2.12 - my, d);
+      controls.update();
+      fitted = fitKey;
+      return;
+    }
     if (!state.front && fitKey !== fitted) {
       frameOrbit(true);
       fitted = fitKey;
       controls.target.set(0, 0, depth / 2);
-      const direction = new T.Vector3(0.56, 0.31, 1).normalize();
+      const direction = new T.Vector3(
+        Math.tan((state.angle * Math.PI) / 180),
+        0.14,
+        1,
+      ).normalize();
       const right = new T.Vector3()
         .crossVectors(camera.up, direction)
         .normalize();
@@ -331,6 +389,7 @@ export function rig(
       }
       cancel();
     }
+    if (state?.room !== next.room && hanging) cancel();
     if (id !== null && state?.id !== id) label(id);
     if (state?.clean && !next.clean) {
       frameOrbit(true);
@@ -343,7 +402,7 @@ export function rig(
     // Leave headroom for additive spots on the matte back in the light preview.
     panel.material.color.set(next.clean ? 0xd9d9d6 : 0xfaf9f5);
     emitter.update(project, next.clean ? -1 : next.lamp);
-    controls.enabled = !flat;
+    controls.enabled = false;
     const ids = new Set(project.pieces.map((p) => p.id));
     for (const [key, item] of pieces)
       if (!ids.has(key)) {
@@ -397,6 +456,29 @@ export function rig(
     }) as unknown as PointerEvent;
   }
   function down(e: PointerEvent) {
+    if (state?.room && e.isPrimary && e.button === 0) {
+      view().updateMatrixWorld();
+      ray.setFromCamera(point(e), view());
+      const pos = ray.ray.intersectPlane(
+        new T.Plane(new T.Vector3(0, 0, 1), 0),
+        new T.Vector3(),
+      );
+      if (!pos) return;
+      const p = state.project,
+        r = p.frame?.rim ?? 0;
+      if (
+        Math.abs(pos.x) > p.width / 2 + r ||
+        Math.abs(pos.y) > p.height / 2 + r
+      )
+        return;
+      hanging = { id: e.pointerId, start: pos };
+      ghost.scale.set(p.width + 2 * r, p.height + 2 * r, 1);
+      ghost.position.set(0, 0, 0.01);
+      ghost.visible = true;
+      canvas.setPointerCapture(e.pointerId);
+      schedule();
+      return;
+    }
     if (!state || state.clean) return;
     if (drag || direct) {
       e.stopImmediatePropagation();
@@ -478,6 +560,26 @@ export function rig(
       emitter.update(next, state?.lamp);
   }
   function move(e: PointerEvent) {
+    if (hanging && state?.room && e.pointerId === hanging.id) {
+      ray.setFromCamera(point(e), view());
+      const pos = ray.ray.intersectPlane(
+        new T.Plane(new T.Vector3(0, 0, 1), 0),
+        new T.Vector3(),
+      );
+      if (!pos) return;
+      const m = mounting(state.project),
+        delta = pos.sub(hanging.start);
+      const next = clampMount(
+        state.project,
+        Math.round((m.x + delta.x) * 100) / 100,
+        Math.round((m.height + delta.y) * 100) / 100,
+      );
+      hanging.candidate = next;
+      ghost.position.set(next.x - m.x, next.height - m.height, 0.01);
+      schedule();
+      return;
+    }
+
     if (direct && state && press) {
       if (e.pointerId !== press.id) return;
       const dx = e.clientX - press.x,
@@ -578,7 +680,7 @@ export function rig(
     if (direct && state) {
       const { part, candidate, lamp, module } = direct;
       direct = undefined;
-      controls.enabled = !state.front;
+      controls.enabled = false;
       if (id !== undefined && canvas.hasPointerCapture(id))
         canvas.releasePointerCapture(id);
       state.preview(null);
@@ -601,7 +703,7 @@ export function rig(
     const { original, candidate } = drag;
     drag = undefined;
     gizmo.pointerUp(null);
-    controls.enabled = !state.front;
+    controls.enabled = false;
     if (id !== undefined && canvas.hasPointerCapture(id))
       canvas.releasePointerCapture(id);
     const valid = commit && candidate;
@@ -617,6 +719,14 @@ export function rig(
     schedule();
   }
   function up(e: PointerEvent) {
+    if (hanging?.id === e.pointerId) {
+      const m = hanging.candidate;
+      hanging = undefined;
+      ghost.visible = false;
+      schedule();
+      if (m && state?.room) state.hang(m);
+      return;
+    }
     if (!press || e.pointerId !== press.id || !state) return;
     if (drag || direct) {
       finish(true);
@@ -634,13 +744,18 @@ export function rig(
     );
   }
   function cancel() {
+    if (hanging) {
+      hanging = undefined;
+      ghost.visible = false;
+      schedule();
+    }
     finish(false);
   }
   function lost(e: PointerEvent) {
-    if (e.pointerId === press?.id) cancel();
+    if (e.pointerId === press?.id || e.pointerId === hanging?.id) cancel();
   }
   function key(e: KeyboardEvent) {
-    if (e.key === "Escape" && (drag || direct)) {
+    if (e.key === "Escape" && (drag || direct || hanging)) {
       e.preventDefault();
       cancel();
     }
@@ -723,6 +838,8 @@ export function rig(
       gizmo.detach();
       helper.removeFromParent();
       gizmo.dispose();
+      decor.dispose();
+      release(ghost);
       trim.dispose();
       release(panel);
       release(emitter.group);

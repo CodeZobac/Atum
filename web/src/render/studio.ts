@@ -126,6 +126,8 @@ type Settings = typeof initial & {
   led?: Float32Array;
   directions?: Float32Array;
   sleeve?: Float32Array;
+  space?: Float32Array;
+  fine?: boolean;
 };
 function geometry(data: T.InstancedInterleavedBuffer) {
   const g = new T.InstancedBufferGeometry();
@@ -309,16 +311,29 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
     return {
       ...recordsFor(p.pieces ?? fromLab(p).pieces),
       sleeve: p.sleeve ?? empty,
+      space: p.space ?? bounds,
     };
   }
   let active: ReturnType<typeof records> = {
     input: empty,
     shape: empty,
     sleeve: empty,
+    space: bounds,
   };
   function apply(next: typeof active) {
     const differs = (a: Float32Array, b: Float32Array) =>
       a.length !== b.length || a.some((v, i) => v !== b[i]);
+    if (differs(active.space, next.space)) {
+      engine.set_frame(empty);
+      active.sleeve = empty;
+      engine.set_prisms(empty);
+      active.shape = empty;
+      engine.set_mirrors(empty);
+      active.input = empty;
+      engine.set_room(next.space);
+      active.space = next.space;
+      projection.room(next.space);
+    }
     if (differs(active.sleeve, next.sleeve)) {
       engine.set_frame(next.sleeve);
       active.sleeve = next.sleeve;
@@ -344,7 +359,9 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
     if (!sun) engine.set_direction(p.dx, p.dy, p.dz);
     apply(next);
     const start = performance.now();
-    if (p.led && p.directions)
+    if (p.fine && p.led && p.directions)
+      engine.trace_fine(p.led, p.directions, Math.min(p.count, 400), p.limit);
+    else if (p.led && p.directions)
       engine.trace_aimed(p.led, p.directions, p.count, p.limit);
     else if (p.led) engine.trace_led(p.led, p.count, p.limit);
     else if (sun)
@@ -497,9 +514,12 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
       stats.views = cache.revisions;
     }
     const clean = editor?.clean() ?? false;
+    if (editor) {
+      projection.shell.material.color.set(0xeeeae1);
+      scene.background = new T.Color(0xe5e8e4);
+    }
     grid.visible = !editor;
-    room.visible =
-      !editor || (clean && camera.position.distanceTo(controls.target) > 4);
+    room.visible = !editor;
     if (last) {
       emitter.visible = !editor && !last.solar;
       aperture.visible = !editor && last.solar;

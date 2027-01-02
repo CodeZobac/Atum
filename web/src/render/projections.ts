@@ -85,6 +85,11 @@ export function projections(bounds: Float32Array) {
   }
   return {
     shell,
+    room(bounds: Float32Array) {
+      lo.fromArray(bounds);
+      hi.fromArray(bounds, 3);
+      shell.position.lerpVectors(lo, hi, 0.5);
+    },
     spots,
     bind,
     dispose() {

@@ -182,6 +182,7 @@ fn tir_and_budget() {
         prisms: &e.prisms,
         limit: 16,
         budget: 1,
+        fine: None,
     };
     let s = scene
         .run(
@@ -463,4 +464,102 @@ fn chained_glass_preserves_bands_and_uses_each_material() {
     b[0] = 3.;
     assert!(e.set_prisms(&[a, b].concat()).is_err());
     assert!(e.set_prisms(&a.repeat(17)).is_err());
+}
+
+const LED: [f32; 8] = [0., 0., 2., 1., 0.01, 0.02, 0.02, 0.];
+const AIM: [f32; 3] = [-1., 0., 0.];
+
+#[test]
+fn fine_led_spectrum_and_legacy_replay() {
+    let weights = spectral::white_led();
+    close(weights.iter().sum(), 1., 1e-14);
+    assert!(weights.iter().all(|&w| w > 0.));
+    assert!(weights[5] > weights[9] && weights[17] > weights[9]);
+    for material in [1, 2] {
+        let mut e = setup(52., material);
+        e.trace_aimed(&LED, &AIM, 1., 16.).unwrap();
+        let old = e.hits[..e.hit_active_floats()].to_vec();
+        let old_diagnostics = e.diagnostics();
+        let ptrs = (e.ptr_bytes(), e.hit_ptr_bytes());
+        e.trace_fine(&LED, &AIM, 1., 16.).unwrap();
+        assert_eq!(e.stats.light.entries, 31);
+        assert!(e.segments() > 64 && e.segments() <= 320);
+        close(e.stats.light.total(), 1., 1e-12);
+        assert_eq!(e.diagnostics().len(), 27);
+        assert_eq!(e.stats.light.bands[0], [0.; 2]);
+        let mut powers = [0.; 31];
+        let mut primary = [0f64; 31];
+        for hit in e.hits[..e.hit_active_floats()].chunks_exact(10) {
+            let nm = hit[8] as usize;
+            assert!((400..=700).contains(&nm) && nm % 10 == 0);
+            let band = (nm - 400) / 10;
+            powers[band] += f64::from(hit[6]);
+            primary[band] = primary[band].max(f64::from(hit[6]));
+            if let Some(k) = NM.iter().position(|&v| usize::from(v) == nm) {
+                assert_eq!(hit[3..6], prism::RGB[k]);
+                close(
+                    e.stats.light.bands[k][0],
+                    old_diagnostics[13 + 2 * k],
+                    1e-10,
+                );
+            }
+        }
+        // Compare the unpruned primary to two analytic Schlick transmissions.
+        for (j, weight) in weights.into_iter().enumerate() {
+            let n = index(material, (400 + 10 * j) as f64);
+            let angle = 52f64.to_radians();
+            let internal = 60f64.to_radians() - (angle.sin() / n).asin();
+            let exit = (internal.sin() * n).asin();
+            let r0 = ((1. - n) / (1. + n)).powi(2);
+            let trans = |a: f64| (1. - r0) * (1. - (1. - a.cos()).powi(5));
+            close(primary[j], weight * trans(angle) * trans(exit), 1e-8);
+            assert!(powers[j] <= weight + 1e-8);
+        }
+        close(powers.iter().sum(), e.stats.light.wall, 1e-7);
+        e.trace_aimed(&LED, &AIM, 1., 16.).unwrap();
+        assert_eq!(e.hits[..e.hit_active_floats()], old);
+        assert_eq!(e.diagnostics(), old_diagnostics);
+        assert_eq!(ptrs, (e.ptr_bytes(), e.hit_ptr_bytes()));
+    }
+}
+
+#[test]
+fn fine_led_interleaving_and_limits() {
+    let mut e = setup(52., 1);
+    let mut lamps = LED.repeat(8);
+    for (i, lamp) in lamps.chunks_exact_mut(8).enumerate() {
+        lamp[0] = i as f32 * 0.01;
+    }
+    let dirs = AIM.repeat(8);
+    e.trace_fine(&lamps, &dirs, 400., 16.).unwrap();
+    assert_eq!(e.sources(), 400);
+    assert_eq!(e.energy()[0], 8.);
+    close(e.stats.light.total(), 8., 1e-9);
+    assert_eq!(e.stats.light.entries, 400 * 31);
+    let mut launches = e.data[..e.active]
+        .chunks_exact(10)
+        .filter(|leg| leg[6..9] == [1.; 3]);
+    for i in 0..400 {
+        close(
+            launches.next().unwrap()[0].into(),
+            lamps[(i % 8) * 8].into(),
+            1e-8,
+        );
+    }
+    assert!(launches.next().is_none());
+    let old = e.diagnostics();
+    for count in [401., 7., 8.5, f64::NAN] {
+        assert!(e.trace_fine(&lamps, &dirs, count, 16.).is_err());
+    }
+    assert!(e
+        .trace_fine(&LED.repeat(9), &AIM.repeat(9), 9., 16.)
+        .is_err());
+    assert!(e.trace_fine(&lamps, &AIM, 8., 16.).is_err());
+    assert_eq!(old, e.diagnostics());
+    e.trace_fine(&lamps, &dirs, 15., 1.).unwrap();
+    assert_eq!(e.sources(), 8);
+    assert!(e.stats.light.depth > 7.);
+    close(e.stats.light.total(), 8., 1e-10);
+    e.trace_fine(&lamps, &dirs, 0., 16.).unwrap();
+    assert_eq!(e.energy()[0], 0.);
 }

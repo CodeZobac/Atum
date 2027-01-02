@@ -53,6 +53,8 @@ export type LED = {
   emitter: number;
 };
 export type Project = {
+  mount?: { x: number; height: number };
+  design?: import("./roomModel").Design;
   led?: LED;
   extraLEDs?: LED[];
   version: "atum.project.v1";

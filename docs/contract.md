@@ -2,6 +2,12 @@
 
 Right-handed metres, +Y up, board XY at Z=0, +Z into room. Directions describe propagation. `contract_version() = 9`, `vector_probe() = 5`. Use the memory returned by generated `init()`. The loader verifies the legacy golden record, a two-leg mirror record, a seven-entry glass probe, a solar wall record and darkness before mounting.
 
+## Room placement and fine spectrum (additive v9 API)
+
+Frame-local metres are retained. `mount.x` is the horizontal offset from the wall centre; `mount.height` is the centre height above the floor. Missing values default to x=0, height=2. Room limits are translated by the negative offset and all surface objectives are stored in that coordinate space. The physical panel at z=0 is UI surface 6, distinguished from the rear wall at z=-0.1 in bin 4.
+
+`trace_fine(input,directions,count,limit)` takes the same records as `trace_aimed` with up to 400 shared launches and a 320-leg budget per launch. The first glass event splits into 31 bands, 400..700 nm by 10 nm, using a normalised illustrative mixture of a 450 nm pump and broad 570 nm phosphor. The same glass dispersion curve is evaluated at every wavelength. The legacy diagnostics remain at their anchor wavelengths; 380 nm is absent in fine mode. No absolute lux, calibration or furniture interactions are implied. Hit and segment strides are unchanged.
+
 ## Integrated LED
 
 `trace_aimed(input, directions, count, limit)` accepts the same lens records as `trace_led` plus one finite nonzero XYZ direction per module in a separate Float32Array. The lens centre is the emitter pivot plus the gap along that direction. Both the emitter disk and aperture rotate with the optical axis. Invalid directions fail before publishing. The original axial API remains available.

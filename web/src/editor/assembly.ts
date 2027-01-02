@@ -1,3 +1,4 @@
+import { mounting, surfaceNames } from "./roomModel";
 import { Quaternion, Vector3 } from "three";
 import { mm, angles, vertices } from "./model";
 import { profiles } from "./profiles";
@@ -101,6 +102,23 @@ export function assembly(p: Project) {
           : []),
       );
     });
+  const wall = mounting(p);
+  add(
+    "Pendurar na parede",
+    `Centro da moldura: ${cm(wall.x + 3)} cm da esquerda e ${cm(wall.height)} cm do chão. Confirma o nível e as fixações para o peso e a parede reais.`,
+  );
+  if (p.design) {
+    const d = p.design;
+    add(
+      `Verificar projeção · ${surfaceNames[d.goal.face]}`,
+      `LED ${d.lamp + 1} · ${d.goal.quality === "fine" ? 31 : 7} bandas · extensão prevista ${cm(d.span)} cm · ${d.goal.line ? "erro nos extremos" : "diferença de comprimento"} ${cm(d.error)} cm.`,
+      `Estabilidade simulada: ${(100 * d.stability).toFixed(1)}% para testes separados de ±0,25° e ±0,5 mm em cada peça do percurso. Não é uma tolerância de fabrico garantida.`,
+      ...[d.start, d.end].map(
+        (v, i) =>
+          `Extremo ${i + 1} (da esquerda da sala / chão / parede do quadro): ${cm(v[0] + wall.x + 3)} / ${cm(v[1] + wall.height)} / ${cm(v[2] + 0.1)} cm.`,
+      ),
+    );
+  }
   add(
     "Verificar antes da fixação final",
     "Liga um LED de cada vez a baixa potência. Usa um cartão mate, não olhes diretamente para o feixe ou reflexos. Confirma o percurso antes de apertar os suportes.",

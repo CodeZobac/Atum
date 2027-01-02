@@ -1,3 +1,4 @@
+import { clampMount, validDesign } from "./roomModel";
 import { validAim } from "./rainbow";
 import { follow, box, modules, fitLED, pack } from "./led";
 import { section, profiles } from "./profiles";
@@ -204,6 +205,8 @@ function checkProject(p: Project, legacy = false): string[] {
   fields(
     p,
     "version units name revision width height pieces light grid" +
+      (p?.mount !== undefined ? " mount" : "") +
+      (p?.design !== undefined ? " design" : "") +
       (p?.frame !== undefined ? " frame" : "") +
       (p?.led !== undefined ? " led" : "") +
       (p?.extraLEDs !== undefined ? " extraLEDs" : ""),
@@ -237,6 +240,20 @@ function checkProject(p: Project, legacy = false): string[] {
       "Verifica o perfil: mínimo 1 mm, profundidade até 1 m e exterior inferior a 6 × 4 m.",
     );
   }
+  if (p.mount !== undefined) {
+    fields(p.mount, "x height", "Parede");
+    const { x, height } = p.mount,
+      active = clampMount(p, x, height);
+    requireValid(
+      Number.isFinite(x) &&
+        Number.isFinite(height) &&
+        Math.abs(active.x - x) < 1e-7 &&
+        Math.abs(active.height - height) < 1e-7,
+      "A moldura deve caber na parede.",
+    );
+  }
+  if (p.design !== undefined)
+    requireValid(validDesign(p.design), "Objetivo ótico inválido.");
   checkLight(p.light);
   requireValid(Array.isArray(p.pieces), "Lista de peças inválida.");
   const ids = new Set<number>(),
@@ -489,6 +506,7 @@ export function fitPiece(project: Project, part: Piece): Piece {
 }
 export function resizeProject(p: Project, changes: Partial<Project>): Project {
   const next = { ...p, ...changes };
+  if (p.mount) next.mount = clampMount(next, p.mount.x, p.mount.height);
   const sx = next.width / p.width,
     sy = next.height / p.height,
     sz = next.frame && p.frame ? next.frame.depth / p.frame.depth : 1;
