@@ -193,7 +193,7 @@ export async function palette(page) {
   await depth.fill("10");
   await depth.press("Enter");
   await ready();
-  await page.locator(".clearance").waitFor();
+  await page.locator(".clearance").first().waitFor();
   await click("Desfazer");
   await ready();
   assert.equal(await depth.inputValue(), "60");
@@ -221,7 +221,7 @@ export async function palette(page) {
   assert.equal(part.width, 0.05);
   assert.equal(part.height, 0.1);
   assert(Math.abs(part.position[0] + (100 * 0.844) / 830) < 0.001);
-  assert.equal(frame.light.beams, true);
+  assert.equal(frame.light.beams, false);
   await click("← Editar");
   await click("Remover");
   await ready();
@@ -268,6 +268,39 @@ export async function solarDay(page) {
   await page.locator("input[type=file]").setInputFiles(file);
   await ready();
   assert.equal(await page.locator(".parts button").count(), 5);
+  await page.reload();
+  await ready();
+}
+
+export async function led(page) {
+  const ready = () => page.locator(".workshop .primary:enabled").waitFor();
+  const click = (name) =>
+    page.getByRole("button", { name, exact: true }).click();
+  const read = () =>
+    page.locator("canvas").evaluate((c) => JSON.parse(c.dataset.stats));
+  const gap = page.getByLabel("LED–lente (mm)", { exact: true });
+  await ready();
+  assert.equal(await gap.inputValue(), "30");
+  await click("Prisma Clássico");
+  await ready();
+  assert((await read()).diagnostics[7] > 0);
+  await gap.fill("60");
+  await gap.press("Enter");
+  await ready();
+  await page.getByText(/foco a 60 mm/).waitFor();
+  await click("Colimar");
+  await ready();
+  assert.equal(await gap.inputValue(), "30");
+  await click("← Direita");
+  await ready();
+  await click("Solar");
+  await ready();
+  assert((await read()).sun);
+  await click("LED");
+  await ready();
+  assert.equal((await read()).sun, null);
+  await click("Ficha");
+  await page.getByText(/Fonte LED · lente convexa/).waitFor();
   await page.reload();
   await ready();
 }

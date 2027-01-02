@@ -1,3 +1,4 @@
+import { ledInput, standardLED, description } from "./led";
 import triptych from "../../../docs/triptico.json?raw";
 import { Day } from "./Day";
 import { scanKey } from "./daylight";
@@ -82,6 +83,8 @@ export function Workshop({
     pending = useRef<History | null>(start);
   const p = history.now,
     l = p.light,
+    led = p.led ?? standardLED,
+    isLED = !!p.led?.enabled,
     a = p.pieces.find((x) => x.id === id),
     prism = a?.type === "prism",
     installed = prism ? a : undefined,
@@ -139,6 +142,7 @@ export function Workshop({
       result &&
       next.pieces === p.pieces &&
       next.frame === p.frame &&
+      next.led === p.led &&
       next.width === p.width &&
       next.height === p.height
     ) {
@@ -162,6 +166,7 @@ export function Workshop({
       ...next.light,
       grade: grade === "F2" ? 2 : grade ? 1 : 0,
       pieces: next.pieces,
+      led: ledInput(next),
       sleeve: next.frame
         ? new Float32Array([
             next.width,
@@ -188,6 +193,12 @@ export function Workshop({
   function update(part: Partial<Piece>) {
     edit({
       pieces: p.pieces.map((x) => (x.id === id ? { ...x, ...part } : x)),
+    });
+  }
+  function source(mode: string) {
+    edit({
+      led: { ...led, enabled: mode === "LED" },
+      light: { ...l, solar: mode === "Solar" },
     });
   }
   function light(change: Partial<Light>, display = false) {
@@ -319,7 +330,7 @@ export function Workshop({
                 onClick={() => {
                   face(false);
                   finish(true);
-                  if (!l.solar) light({ solar: true });
+                  if (!l.solar) source("Solar");
                   requestAnimationFrame(() =>
                     document
                       .querySelector(".workshop .day")
@@ -378,7 +389,7 @@ export function Workshop({
               ? "A atualizar…"
               : clean
                 ? result.sources
-                  ? `${l.solar ? l.time : "Manual"} · Projeção na sala`
+                  ? `${l.solar ? l.time : isLED ? "LED · lente convexa" : "Manual"} · Projeção na sala`
                   : "Sem luz direta nesta hora"
                 : a
                   ? a.name
@@ -424,6 +435,19 @@ export function Workshop({
               Experimentar Tríptico · 3 prismas
             </button>
           )}
+          <button
+            className="hint"
+            onClick={() =>
+              document
+                .getElementById("light-controls")
+                ?.scrollIntoView({ block: "start" })
+            }
+          >
+            {isLED
+              ? `LED · lente convexa +${+(led.focal * 1000).toFixed(3)} mm`
+              : "Configurar luz"}{" "}
+            ↓
+          </button>
           <h3>Moldura</h3>
           <div className="dimensions pair">
             {(["width", "height"] as const).map((k) => (
@@ -637,18 +661,62 @@ export function Workshop({
               )}
             </div>
           )}
-          <h3>Luz</h3>
+          <h3 id="light-controls">Luz</h3>
           <div className="row">
-            {["Manual", "Solar"].map((name, i) => (
+            {["LED", "Solar", "Manual"].map((name) => (
               <button
                 key={name}
-                aria-pressed={l.solar === !!i}
-                onClick={() => light({ solar: !!i })}
+                aria-pressed={
+                  name === (isLED ? "LED" : l.solar ? "Solar" : "Manual")
+                }
+                onClick={() => source(name)}
               >
                 {name}
               </button>
             ))}
           </div>
+          {isLED && (
+            <>
+              <strong>Lente convexa</strong>
+              <div className="row">
+                {([1, -1] as const).map((axis) => (
+                  <button
+                    key={axis}
+                    aria-pressed={led.axis === axis}
+                    onClick={() => edit({ led: { ...led, axis } })}
+                  >
+                    {axis === 1 ? "Esquerda →" : "← Direita"}
+                  </button>
+                ))}
+              </div>
+              <div className="dimensions pair">
+                {(
+                  [
+                    ["focal", "Focal + (mm)"],
+                    ["gap", "LED–lente (mm)"],
+                    ["diameter", "Lente Ø (mm)"],
+                    ["emitter", "Emissor Ø (mm)"],
+                    ["y", "Y do centro (mm)"],
+                    ["z", "Z da traseira (mm)"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <Field
+                    key={key}
+                    label={label}
+                    value={led[key] * 1000}
+                    change={(n) => edit({ led: { ...led, [key]: n / 1000 } })}
+                  />
+                ))}
+              </div>
+              <p className="hint">{description(led)}</p>
+              <button
+                disabled={blocked || led.gap === led.focal}
+                onClick={() => edit({ led: { ...led, gap: led.focal } })}
+              >
+                Colimar
+              </button>
+            </>
+          )}
           {l.solar && (
             <>
               <Field
@@ -725,7 +793,9 @@ export function Workshop({
                     width: "L janela m",
                     apertureHeight: "A janela m",
                   }
-                : { dx: "Direção X", dy: "Direção Y", dz: "Direção Z" }),
+                : isLED
+                  ? {}
+                  : { dx: "Direção X", dy: "Direção Y", dz: "Direção Z" }),
               exposure: "Exposição",
               radius: "Mancha m",
             }).map(([k, label]) => (

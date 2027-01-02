@@ -1,3 +1,4 @@
+import { ledMesh } from "./ledMesh";
 import type { Spectrum } from "../editor/daylight";
 import { finish as surfaceFinish } from "./finishes";
 import { frameMesh } from "./frame";
@@ -167,6 +168,8 @@ export function rig(
 ) {
   const front = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 30);
   front.position.z = 8;
+  const emitter = ledMesh();
+  scene.add(emitter.group);
   const board = boardSheet(),
     trim = frameMesh();
   const keyLight = new T.DirectionalLight(0xfff1dc, 2.15),
@@ -299,6 +302,7 @@ export function rig(
     if (id !== null && state?.id !== id) label(id);
     state = next;
     trim.update(project);
+    emitter.update(project);
     controls.enabled = !flat;
     const ids = new Set(project.pieces.map((p) => p.id));
     for (const [key, item] of pieces)
@@ -532,6 +536,7 @@ export function rig(
       helper.removeFromParent();
       gizmo.dispose();
       trim.dispose();
+      release(emitter.group);
       scene.remove(keyLight, fill);
       release(board.mesh);
       release(tag);

@@ -117,7 +117,11 @@ export type Result = {
   limits: number;
   cutoffs: number;
 };
-type Settings = typeof initial & { pieces?: Piece[]; sleeve?: Float32Array };
+type Settings = typeof initial & {
+  pieces?: Piece[];
+  led?: Float32Array;
+  sleeve?: Float32Array;
+};
 function geometry(data: T.InstancedInterleavedBuffer) {
   const g = new T.InstancedBufferGeometry();
   g.setAttribute(
@@ -328,11 +332,12 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
     const next = records(p),
       { input, shape } = next;
     const sun = p.solar ? solar(p, p.count) : null;
-    engine.set_solar_mode(p.solar);
+    engine.set_solar_mode(p.solar || !!p.led);
     if (!sun) engine.set_direction(p.dx, p.dy, p.dz);
     apply(next);
     const start = performance.now();
-    if (sun)
+    if (p.led) engine.trace_led(p.led, p.count, p.limit);
+    else if (sun)
       engine.trace_solar(
         new Float32Array([p.wx, p.wy, p.width, p.apertureHeight]),
         ...sun.direction,
@@ -458,7 +463,7 @@ void main(){ light=tint.rgb*tint.a*exposure; gl_Position=projectionMatrix*modelV
         rejected = pending;
         // Setters are atomic individually; restore all prior inputs on a failed composite edit.
         if (last) {
-          engine.set_solar_mode(last.solar);
+          engine.set_solar_mode(last.solar || !!last.led);
           apply(records(last));
           engine.set_direction(last.dx, last.dy, last.dz);
           bind();
