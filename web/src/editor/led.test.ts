@@ -36,3 +36,17 @@ it("reserves the lens space and rejects incompatible optics", () => {
     }),
   ).toThrow(/LED/);
 });
+it("keeps each factory lamp on its own rail and rejects overlapping modules", () => {
+  const second = { ...standardLED, inset: 0.04, y: 0.08 };
+  const p = parse(JSON.stringify({ ...blank, extraLEDs: [second] }));
+  const records = ledInput(p)!;
+  expect(records).toHaveLength(16);
+  expect(records[8]).toBeCloseTo(-0.23);
+  expect(records[9]).toBeCloseTo(0.08);
+  expect(() => validate({ ...blank, extraLEDs: [standardLED] })).toThrow(
+    /separados/,
+  );
+  expect(() =>
+    validate({ ...blank, extraLEDs: Array(8).fill(second) }),
+  ).toThrow();
+});

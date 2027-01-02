@@ -1,3 +1,4 @@
+import { modules } from "./led";
 import { profiles } from "./profiles";
 import { Quaternion, Vector3 } from "three";
 import type { Project, Piece } from "./types";
@@ -358,13 +359,14 @@ function Lighting({ project, result }: { project: Project; result: Result }) {
             : "manual · luz branca"}
       </div>
       {led ? (
-        <p>
-          LED à {led.axis === 1 ? "esquerda (+X)" : "direita (−X)"}, 2 mm para
-          dentro da abertura. Y relativo ao centro {length(led.y)} mm · Z{" "}
-          {length(led.z)} mm. Emissor Ø {length(led.emitter)} mm · lente Ø{" "}
-          {length(led.diameter)} mm · focal +{length(led.focal)} mm · LED–lente{" "}
-          {length(led.gap)} mm.
-        </p>
+        modules(project).map((led, i) => (
+          <p key={i}>
+            #{i + 1} · {led.axis === 1 ? "Esquerda" : "Direita"} · recuo{" "}
+            {length(led.inset ?? 0.002)} · Y {length(led.y)} · Z {length(led.z)}{" "}
+            · emissor Ø{length(led.emitter)} · lente Ø{length(led.diameter)} ·
+            focal +{length(led.focal)} · distância {length(led.gap)} mm
+          </p>
+        ))
       ) : (
         <>
           <p>
@@ -392,7 +394,7 @@ function Lighting({ project, result }: { project: Project; result: Result }) {
           </p>
         </>
       )}
-      <div className="at-rule">Traçado · contrato v7</div>
+      <div className="at-rule">Traçado · contrato v8</div>
       <p>
         {l.count} raios pedidos · {result.sources} emitidos · limite {l.limit} ·{" "}
         {result.count} segmentos · {result.hits} impactos · {result.reflections}{" "}
@@ -401,7 +403,7 @@ function Lighting({ project, result }: { project: Project; result: Result }) {
       <p>
         Potência relativa ·{" "}
         {led
-          ? "normalizada à saída da lente"
+          ? "uma unidade por módulo LED"
           : sun
             ? "ponderada pela área projetada da janela"
             : "uma unidade por raio emitido"}
@@ -415,7 +417,7 @@ function Lighting({ project, result }: { project: Project; result: Result }) {
         </b>
       </p>
       {[
-        ["−X", "+X", "Piso −Y", "Teto +Y", "Fundo −Z", "Janela +Z"],
+        ["−X", "+X", "Piso −Y", "Teto +Y", "Fundo / painel −Z", "Janela +Z"],
         losses,
       ].map((labels, i) => (
         <div className="at-ledger" key={i}>
@@ -457,7 +459,10 @@ export function Sheet({
 }) {
   const perPage = 3;
   const sets = Math.max(1, Math.ceil(project.pieces.length / perPage));
-  const compact = project.pieces.length <= 2 && !warnings.length;
+  const compact =
+    project.pieces.length <= 2 &&
+    !warnings.length &&
+    modules(project).length <= 1;
   const pages = compact
     ? 1
     : sets + 1 + Math.ceil(Math.max(0, warnings.length - 3) / 14);

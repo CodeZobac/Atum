@@ -6,8 +6,9 @@ import { section } from "./profiles";
 import * as T from "three";
 import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
-import { validate } from "./model";
-import type { Piece, Project } from "./types";
+import { fitLED, modules, pack } from "./led";
+import { validate, fitPiece } from "./model";
+import type { Piece, Project, LED } from "./types";
 
 export type RigState = {
   project: Project;
@@ -19,6 +20,8 @@ export type RigState = {
   select: (id: number | null) => void;
   preview: (message: string | null) => void;
   commit: (p: Piece) => void;
+  lamp: number;
+  chooseLamp: (i: number, l?: LED) => void;
 };
 
 function texture() {
@@ -60,7 +63,7 @@ function boardSheet() {
       (sheet.height - h * resolution) / 2,
     );
     c.scale(resolution, resolution);
-    c.fillStyle = "rgba(70, 122, 143, .21)";
+    c.fillStyle = frame ? "transparent" : "rgba(70, 122, 143, .21)";
     c.fillRect(0, 0, w, h);
     const step =
       [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].find(
@@ -69,7 +72,7 @@ function boardSheet() {
     if (grid) {
       const spacing = (step * pixels) / 1000;
       for (let i = 1; i * spacing < Math.max(w, h); i++) {
-        c.fillStyle = i % 5 ? "#385161" : "#506f80";
+        c.fillStyle = i % 5 ? "#92a4ae66" : "#64788788";
         if (i * spacing < w) c.fillRect(i * spacing, 0, 0.8, h);
         if (i * spacing < h) c.fillRect(0, h - i * spacing, w, 0.8);
       }
@@ -168,6 +171,12 @@ export function rig(
 ) {
   const front = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 30);
   front.position.z = 8;
+  const panel = new T.Mesh(
+    new T.PlaneGeometry(),
+    new T.MeshBasicMaterial({ color: 0xfaf9f5, side: T.DoubleSide }),
+  );
+  panel.position.z = -0.00002;
+  scene.add(panel);
   const emitter = ledMesh();
   scene.add(emitter.group);
   const board = boardSheet(),
@@ -197,6 +206,15 @@ export function rig(
   let active: ReturnType<typeof pieceMesh> | undefined;
   let press: { id: number; x: number; y: number } | undefined;
   let drag: { original: Piece; candidate?: Piece } | undefined;
+  type Direct = {
+    start: T.Vector3;
+    z: number;
+    part?: Piece;
+    lamp?: number;
+    candidate?: Piece;
+    module?: LED;
+  };
+  let direct: Direct | undefined;
   let fitted = "";
   const view = () => (state?.front === false ? camera : front);
   function resize() {
@@ -280,11 +298,20 @@ export function rig(
   }
   function restore(piece: Piece) {
     const obj = pieces.get(piece.id)!.mesh;
+    obj.scale.setScalar(1);
     obj.position.fromArray(piece.position);
     obj.quaternion.fromArray(piece.q).normalize();
   }
   function update(next: RigState) {
     const { project, id, front: flat, mode, snap } = next;
+    if (
+      direct &&
+      (state?.project !== project ||
+        state.front !== flat ||
+        state.mode !== mode ||
+        next.clean)
+    )
+      cancel();
     if (drag) {
       if (
         state?.id === id &&
@@ -302,7 +329,11 @@ export function rig(
     if (id !== null && state?.id !== id) label(id);
     state = next;
     trim.update(project);
-    emitter.update(project);
+    panel.visible = !!project.frame;
+    panel.scale.set(project.width, project.height, 1);
+    // Leave headroom for additive spots on the matte back in the light preview.
+    panel.material.color.set(next.clean ? 0xd9d9d6 : 0xfaf9f5);
+    emitter.update(project, next.clean ? -1 : next.lamp);
     controls.enabled = !flat;
     const ids = new Set(project.pieces.map((p) => p.id));
     for (const [key, item] of pieces)
@@ -358,7 +389,7 @@ export function rig(
   }
   function down(e: PointerEvent) {
     if (!state || state.clean) return;
-    if (drag) {
+    if (drag || direct) {
       e.stopImmediatePropagation();
       return;
     }
@@ -367,6 +398,38 @@ export function rig(
       return;
     }
     press = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    view().updateMatrixWorld();
+    ray.setFromCamera(point(e), view());
+    const objects = [
+      ...Array.from(pieces.values(), (v) => v.mesh),
+      ...emitter.targets(),
+    ];
+    objects.forEach((o) => o.updateWorldMatrix(true, true));
+    const hit = ray
+      .intersectObjects(objects, true)
+      .find((h) => h.object instanceof T.Mesh);
+    if (hit) {
+      const lamp = hit.object.userData.module as number | undefined;
+      const part = state.project.pieces.find(
+        (p) => p.id === hit.object.userData.id,
+      );
+      const z =
+        part?.position[2] ??
+        (lamp !== undefined ? modules(state.project)[lamp].z : undefined);
+      if (z !== undefined) {
+        const start = ray.ray.intersectPlane(
+          new T.Plane(new T.Vector3(0, 0, 1), -z),
+          new T.Vector3(),
+        );
+        if (start) {
+          direct = { part, lamp, z, start };
+          controls.enabled = false;
+          e.stopImmediatePropagation();
+          canvas.setPointerCapture(e.pointerId);
+          return;
+        }
+      }
+    }
     if (!active) return;
     helper.updateMatrixWorld(true);
     gizmo.pointerHover(pointer(e));
@@ -379,7 +442,76 @@ export function rig(
     gizmo.pointerDown(pointer(e));
     drag = { original: state.project.pieces.find((p) => p.id === state!.id)! };
   }
+  function showPart(part: Piece, original: Piece) {
+    const mesh = pieces.get(part.id)!.mesh;
+    mesh.position.fromArray(part.position);
+    mesh.quaternion.fromArray(part.q);
+    mesh.scale.setScalar(part.width / original.width);
+    if (mesh === active?.mesh) tag.position.copy(mesh.position);
+    schedule();
+  }
   function move(e: PointerEvent) {
+    if (direct && state && press) {
+      if (e.pointerId !== press.id) return;
+      const dx = e.clientX - press.x,
+        dy = e.clientY - press.y;
+      if (!direct.candidate && !direct.module && Math.hypot(dx, dy) < 3) return;
+      const { project, snap } = state,
+        { part, lamp, z, start } = direct;
+      ray.setFromCamera(point(e), view());
+      const current = ray.ray.intersectPlane(
+        new T.Plane(new T.Vector3(0, 0, 1), -z),
+        new T.Vector3(),
+      );
+      if (!current) return;
+      const delta = current.sub(start),
+        round = (v: number) => (snap ? Math.round(v * 1000) / 1000 : v);
+      try {
+        if (part) {
+          const next = { ...part };
+          if (state.mode === "rotate") {
+            const rad = (n: number) =>
+              T.MathUtils.degToRad(snap ? Math.round(n * 0.5) : n * 0.5);
+            const rotation = new T.Quaternion().setFromEuler(
+              new T.Euler(rad(dy), rad(dx), 0, "YXZ"),
+            );
+            next.q = rotation
+              .multiply(new T.Quaternion(...part.q))
+              .normalize()
+              .toArray();
+          } else
+            next.position = [
+              round(part.position[0] + delta.x),
+              round(part.position[1] + delta.y),
+              z,
+            ];
+          const candidate = fitPiece(project, next);
+          validate({
+            ...project,
+            pieces: project.pieces.map((p) => (p === part ? candidate : p)),
+          });
+          direct.candidate = candidate;
+          showPart(candidate, part);
+        } else if (lamp !== undefined) {
+          const list = modules(project),
+            l = list[lamp];
+          list[lamp] = fitLED(project, {
+            ...l,
+            inset: round((l.inset ?? 0.002) + delta.x * l.axis),
+            y: round(l.y + delta.y),
+          });
+          const next = { ...project, ...pack(list) };
+          validate(next);
+          direct.module = list[lamp];
+          emitter.update(next, lamp);
+          schedule();
+        }
+        state.preview("");
+      } catch {
+        state.preview("Sem espaço · última posição válida");
+      }
+      return;
+    }
     if (!drag) {
       if (active && !press && e.pointerType !== "touch")
         gizmo.pointerHover(pointer(e));
@@ -389,7 +521,7 @@ export function rig(
     gizmo.pointerMove(pointer(e));
     const { mesh, outline } = active;
     tag.position.copy(mesh.position);
-    const p: Piece = {
+    const raw: Piece = {
       ...drag.original,
       position: mesh.position.toArray(),
       q:
@@ -398,6 +530,7 @@ export function rig(
           : mesh.quaternion.clone().normalize().toArray(),
     };
     const { project } = state;
+    const p = fitPiece(project, raw);
     let message = "";
     try {
       validate({
@@ -406,15 +539,36 @@ export function rig(
       });
       drag.candidate = p;
     } catch (err) {
-      drag.candidate = undefined;
-      message = err instanceof Error ? err.message : String(err);
+      message = "Sem espaço · última posição válida";
     }
+    showPart(drag.candidate ?? drag.original, drag.original);
     outline.material.color.set(message ? 0xff635b : 0xffca73);
     state.preview(message);
   }
   function finish(commit: boolean) {
     const id = press?.id;
     press = undefined;
+    if (direct && state) {
+      const { part, candidate, lamp, module } = direct;
+      direct = undefined;
+      controls.enabled = !state.front;
+      if (id !== undefined && canvas.hasPointerCapture(id))
+        canvas.releasePointerCapture(id);
+      state.preview(null);
+      if (part) {
+        showPart(commit && candidate ? candidate : part, part);
+        if (commit) {
+          state.select(part.id);
+          if (candidate) state.commit(candidate);
+        }
+      }
+      if (lamp !== undefined) {
+        emitter.update(state.project, state.lamp);
+        if (commit) state.chooseLamp(lamp, module);
+      }
+      schedule();
+      return;
+    }
     if (!drag || !active || !state) return;
     const { original, candidate } = drag;
     drag = undefined;
@@ -433,7 +587,7 @@ export function rig(
   }
   function up(e: PointerEvent) {
     if (!press || e.pointerId !== press.id || !state) return;
-    if (drag) {
+    if (drag || direct) {
       finish(true);
       return;
     }
@@ -455,7 +609,7 @@ export function rig(
     if (e.pointerId === press?.id) cancel();
   }
   function key(e: KeyboardEvent) {
-    if (e.key === "Escape" && drag) {
+    if (e.key === "Escape" && (drag || direct)) {
       e.preventDefault();
       cancel();
     }
@@ -536,6 +690,7 @@ export function rig(
       helper.removeFromParent();
       gizmo.dispose();
       trim.dispose();
+      release(panel);
       release(emitter.group);
       scene.remove(keyLight, fill);
       release(board.mesh);

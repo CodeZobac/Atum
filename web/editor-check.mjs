@@ -108,15 +108,18 @@ export async function editor(page) {
   await click("Rodar");
   await frame();
   await drag(383, 434, -24, -10);
-  assert.notEqual(await input("Roll °").inputValue(), "0");
+  assert.notEqual(await input("Yaw °").inputValue(), "0");
   await click("Mover");
   await click("Desfazer");
   await ready();
   await field("X mm", -200);
-  await page.getByRole("alert").waitFor();
-  assert(await button("Ficha").isDisabled());
-  await click("Repor");
-  assert.equal(await x(), "420");
+  await ready();
+  assert(
+    Math.abs(
+      Number(await x()) - (110 * Math.cos((25 * Math.PI) / 180) + 0.05),
+    ) < 0.001,
+  );
+  assert.equal(await page.getByRole("alert").count(), 0);
   await field("X mm", 200);
   await ready();
   assert.equal(await x(), "200");
@@ -177,9 +180,11 @@ export async function palette(page) {
   const tile = page.getByLabel("Prisma Clássico");
   const drop = (x, y) =>
     tile.dragTo(page.locator("canvas"), { targetPosition: { x, y } });
-  await drop(5, 400);
-  await page.getByRole("alert").waitFor();
-  await click("Repor");
+  await drop(5, 200);
+  await ready();
+  assert(await tile.isEnabled());
+  await click("Desfazer");
+  await ready();
   await drop(365, 400);
   await ready();
   assert(await tile.isEnabled());
@@ -193,7 +198,7 @@ export async function palette(page) {
   await depth.fill("10");
   await depth.press("Enter");
   await ready();
-  await page.locator(".clearance").first().waitFor();
+  assert.equal(await page.locator(".clearance").count(), 0);
   await click("Desfazer");
   await ready();
   assert.equal(await depth.inputValue(), "60");
@@ -301,6 +306,64 @@ export async function led(page) {
   assert.equal((await read()).sun, null);
   await click("Ficha");
   await page.getByText(/Fonte LED · lente convexa/).waitFor();
+  await page.reload();
+  await ready();
+}
+export async function frameLimits(page) {
+  const ready = async () => {
+    await page.locator(".primary:enabled").waitFor();
+    await page.evaluate(
+      () =>
+        new Promise((r) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => r())),
+        ),
+    );
+  };
+  const click = async (name) => {
+    await page.getByRole("button", { name, exact: true }).click();
+    await ready();
+  };
+  const drag = async (x, y, dx, dy) => {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 5 });
+    await page.mouse.up();
+    await ready();
+  };
+  const stats = () =>
+    page.locator("canvas").evaluate((c) => JSON.parse(c.dataset.stats));
+  await ready();
+  await click("Frente");
+  await click("+ Espelho");
+  await click("Rodar");
+  await drag(465, 400, 45, 0);
+  await page.getByText("Medidas e posição").click();
+  const val = async (label) =>
+    Number(await page.getByLabel(label, { exact: true }).inputValue());
+  assert(Math.abs(await val("Yaw °")) > 10);
+  await click("Cima");
+  await click("Mover");
+  await drag(465, 400, 300, 260);
+  assert((await val("X mm")) > 400);
+  await drag(100, 400, 70, -65);
+  assert((await val("Do aro (mm)")) > 30);
+  assert((await val("Y do centro (mm)")) > 20);
+  await click("+ LED");
+  assert.equal((await stats()).energy[0], 2);
+  await page.getByRole("button", { name: "Ficha", exact: true }).click();
+  assert(
+    (await page.locator(".at-sheet").innerText()).includes("#2 · Esquerda"),
+  );
+  await click("← Editar");
+  await click("Remover LED");
+  assert.equal((await stats()).energy[0], 1);
+  await click("Desfazer");
+  assert.equal((await stats()).energy[0], 2);
+  await click("Remover LED");
+  await click("Remover LED");
+  assert.equal((await stats()).energy[0], 0);
+  await click("+ Módulo LED");
+  assert.equal((await stats()).energy[0], 1);
   await page.reload();
   await ready();
 }

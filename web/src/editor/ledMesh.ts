@@ -1,48 +1,70 @@
 import * as T from "three";
-import type { Project } from "./types";
-import { lensX } from "./led";
+import type { Project, LED } from "./types";
+import { lensX, modules } from "./led";
 
-// Schematic cross-section; the solver models the principal plane, not a housing.
-export function ledMesh() {
+// A reusable aluminium barrel, cooling rings and convex exit lens.
+function cartridge(index: number) {
   const group = new T.Group();
-  const lamp = new T.Mesh(
-    new T.CylinderGeometry(1, 1, 0.002, 32),
-    new T.MeshBasicMaterial({ color: 0xffefba }),
-  );
-  lamp.rotation.z = Math.PI / 2;
+  function ring(radius: number, length: number, x: number, color: number) {
+    const m = new T.Mesh(
+      new T.CylinderGeometry(radius, radius, length, 32),
+      new T.MeshStandardMaterial({ color, metalness: 0.38, roughness: 0.44 }),
+    );
+    m.rotation.z = Math.PI / 2;
+    m.position.x = x;
+    group.add(m);
+    return m;
+  }
+  const body = ring(0.86, 1, -0.5, 0x475665);
+  for (let i = 0; i < 5; i++) ring(1, 0.045, -0.9 + i * 0.11, 0x23303c);
+  const rim = ring(1, 0.11, -0.065, 0xe0b066);
   const lens = new T.Mesh(
-    new T.SphereGeometry(1, 32, 16),
+    new T.SphereGeometry(1, 24, 16),
     new T.MeshPhongMaterial({
-      color: 0xaffbff,
+      color: 0xbce9ff,
+      emissive: 0x7a999f,
       transparent: true,
-      opacity: 0.68,
-      depthWrite: false,
+      opacity: 0.9,
     }),
   );
-  const beam = new T.Mesh(
-    new T.CylinderGeometry(1, 0.025, 1, 32, 1, true),
-    new T.MeshBasicMaterial({
-      color: 0xfff3c8,
-      transparent: true,
-      opacity: 0.16,
-      depthWrite: false,
-    }),
+  // A continuous pick surface avoids dead spots between fins and on the cylinder seam.
+  const pick = new T.Mesh(
+    new T.BoxGeometry(1, 2.25, 2.25),
+    new T.MeshBasicMaterial({ visible: false }),
   );
-  group.add(lamp, lens, beam);
+  pick.position.x = -0.5;
+  group.add(lens, pick);
+  group.traverse((o) => (o.userData.module = index));
   return {
     group,
-    update(p: Project) {
-      const l = p.led;
-      group.visible = !!l?.enabled;
-      if (!l?.enabled) return;
+    update(p: Project, l: LED, selected: boolean) {
       const r = l.diameter / 2;
       group.position.set(lensX(p.width, l), l.y, l.z);
-      lens.scale.set(r * 0.22, r, r);
-      lamp.position.x = -l.axis * l.gap;
-      lamp.scale.set(r * 0.6, 1, r * 0.6);
-      beam.position.x = (-l.axis * l.gap) / 2;
-      beam.rotation.z = (-l.axis * Math.PI) / 2;
-      beam.scale.set(r, l.gap, r);
+      group.scale.set(l.gap, r, r);
+      group.rotation.y = l.axis === 1 ? 0 : Math.PI;
+      lens.scale.set((0.22 * r) / l.gap, 0.85, 0.85);
+      rim.material.color.set(selected ? 0xffb227 : 0xc9d3da);
+      body.material.color.set(selected ? 0x416980 : 0x475665);
     },
+  };
+}
+export function ledMesh() {
+  const group = new T.Group(),
+    items: ReturnType<typeof cartridge>[] = [];
+  return {
+    group,
+    update(p: Project, selected = -1) {
+      const list = p.led?.enabled ? modules(p) : [];
+      while (items.length < list.length) {
+        const c = cartridge(items.length);
+        items.push(c);
+        group.add(c.group);
+      }
+      items.forEach((item, i) => {
+        item.group.visible = i < list.length;
+        if (item.group.visible) item.update(p, list[i], i === selected);
+      });
+    },
+    targets: () => items.filter((c) => c.group.visible).map((c) => c.group),
   };
 }

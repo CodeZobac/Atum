@@ -1,10 +1,10 @@
-# WASM ↔ Three.js · v7
+# WASM ↔ Three.js · v8
 
-Right-handed metres, +Y up, board XY at Z=0, +Z into room. Directions describe propagation. `contract_version() = 7`, `vector_probe() = 5`. Use the memory returned by generated `init()`. The loader verifies the legacy golden record, a two-leg mirror record, a seven-entry glass probe, a solar wall record and darkness before mounting.
+Right-handed metres, +Y up, board XY at Z=0, +Z into room. Directions describe propagation. `contract_version() = 8`, `vector_probe() = 5`. Use the memory returned by generated `init()`. The loader verifies the legacy golden record, a two-leg mirror record, a seven-entry glass probe, a solar wall record and darkness before mounting.
 
 ## Integrated LED
 
-`trace_led(Float32Array([lensX,y,z,axis,diameter,focal,gap,emitterDiameter]),count,limit)` uses metres, axis +1 or −1 along X. Set `set_solar_mode(true)` before editing non-manual optics to suppress dormant manual-grid checks. The focal length is **positive**. Rays start at the convex lens principal plane. For transverse aperture vector h and emitter offset u, outgoing slope is (h−u)/gap − h/focal. Equal-area aperture samples and a small circular white emitter approximate a thin lens. Unit total outgoing power for nonzero count. The same hit, spectral, interaction and energy limits apply. No absolute illuminance, spectral calibration, losses, housing shadows or return paths through the lens are modelled.
+`trace_led(Float32Array([lensX,y,z,axis,diameter,focal,gap,emitterDiameter]),count,limit)` uses metres, axis +1 or −1 along X. Set `set_solar_mode(true)` before editing non-manual optics to suppress dormant manual-grid checks. The focal length is **positive**. Rays start at the convex lens principal plane. For transverse aperture vector h and emitter offset u, outgoing slope is (h−u)/gap − h/focal. Equal-area aperture samples and a small circular white emitter approximate a thin lens. Concatenate 1–8 eight-float records. The ray budget is rounded down to a multiple of module count and samples are interleaved. Each active module emits one relative unit for nonzero count; budget must be zero or at least the number of modules. The same hit, spectral, interaction and energy limits apply. No absolute illuminance, spectral calibration, losses, housing shadows or return paths through the lens are modelled.
 
 ## Solar and hit extension
 
@@ -20,7 +20,7 @@ For N>0 take `round(sqrt(N×height/width))` rows clamped to 1…N. The first rem
 
 ## Scene inputs
 
-- `set_frame(Float32Array([openingWidth, openingHeight, railWidth, depth]))` or an empty array for no frame. The open sleeve surrounds XY at 0 ≤ Z ≤ depth. Ten analytic planes clip rays against the front, back, inside and outside. Rail hits contribute to absorption, not room impacts. The editor constrains optics to the opening; custom callers must keep sources and optics clear of the rails.
+- `set_frame(Float32Array([openingWidth, openingHeight, railWidth, depth]))` or an empty array for no frame. The sleeve surrounds XY at 0 ≤ Z ≤ depth. A matte backing intercepts rays at Z=0 in the opening. Its impacts preserve Z=0 and use rear face 4 for energy and rendering; no diffuse bounce is simulated. Ten analytic planes clip rays against the front, back, inside and outside. Rail hits contribute to absorption, not room impacts. The editor constrains optics to the opening; custom callers must keep sources and optics clear of the rails.
 
 - `set_room(Float32Array)` takes `[minX,minY,minZ,maxX,maxY,maxZ]`, default `[-3,-2,-0.1,3,2,4]`. Strictly ordered finite bounds must enclose the current manual source in manual mode and all mirror corners. Six absorbing quads, including floor and ceiling. To relocate to disjoint bounds, expand first, move contents, then shrink.
 - `set_source(x,y,z)` defaults to `(0,0,2)`. Linear white, intensity 1. `set_direction(dx,dy,dz)` normalizes finite nonzero vectors after scaling. Without an explicit direction, trace uses −Z; legacy generate retains +Z.

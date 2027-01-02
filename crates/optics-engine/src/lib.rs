@@ -13,7 +13,7 @@ const CAP: usize = 2000 * spectral::BUDGET;
 const STRIDE: usize = 10;
 #[wasm_bindgen]
 pub fn contract_version() -> u32 {
-    7
+    8
 }
 #[wasm_bindgen]
 pub fn vector_probe() -> f32 {

@@ -386,3 +386,70 @@
   border-color: #476075;
   color: #ddfaff;
 }
+.workshop .fine {
+  position: absolute;
+  bottom: 10px;
+  right: 12px;
+  max-width: calc(100% - 24px);
+  background: #10212ff5;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid #435665;
+  font-size: 12px;
+  z-index: 1;
+}
+.workshop .fine .row {
+  margin: 5px 0;
+}
+.workshop .fine button {
+  padding: 5px 7px;
+}
+.workshop .fine b {
+  color: #ffd6a3;
+}
+.workshop .fine + .status {
+  bottom: 115px;
+  background: #12212edd;
+}
+.workshop .fine + .status:not(:has([role="alert"])) {
+  display: none;
+}
+@media (max-width: 760px) {
+  .workshop .fine {
+    bottom: 3px;
+    right: 5px;
+    max-width: calc(100% - 10px);
+    padding: 4px;
+  }
+  .workshop .fine span {
+    display: none;
+  }
+  .workshop .fine button {
+    padding: 3px 4px;
+    font-size: 10px;
+  }
+  .workshop .fine .row {
+    gap: 3px;
+    margin: 2px 0;
+  }
+}
+.workshop .depthAdjust {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  float: right;
+  margin: 0 0 0 8px;
+  font-variant-numeric: tabular-nums;
+}
+.workshop .depthAdjust button {
+  padding: 1px 8px;
+}
+.workshop .fine span {
+  max-width: 255px;
+}
+@media (max-width: 760px) {
+  .workshop .depthAdjust {
+    font-size: 10px;
+    gap: 4px;
+  }
+}
