@@ -423,3 +423,110 @@ export async function aimLED(page) {
   await page.reload();
   await ready();
 }
+export async function lockLED(page) {
+  const ready = async () => {
+    await page.locator(".workshop .primary:enabled").waitFor();
+    await page.evaluate(
+      () =>
+        new Promise((r) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => r())),
+        ),
+    );
+  };
+  const click = async (name) => {
+    await page.getByRole("button", { name, exact: true }).click();
+    await ready();
+  };
+  const select = page.getByLabel("Seguir alvo");
+  const drag = async (x, y, u, v) => {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(u, v, { steps: 6 });
+    await page.mouse.up();
+    await ready();
+  };
+  const hit = async () => {
+    assert(
+      (
+        await page
+          .locator("canvas")
+          .evaluate((c) => JSON.parse(c.dataset.stats))
+      ).diagnostics[7] > 0,
+    );
+  };
+  await ready();
+  await click("Frente");
+  await click("Prisma Clássico");
+  await click("Fixar em #1");
+  assert.equal(await select.inputValue(), "1");
+  await drag(465, 400, 490, 275);
+  await hit();
+  const read = () => page.getByText(/A seguir #1/).innerText();
+  const first = await read();
+  await drag(100, 395, 165, 480);
+  await hit();
+  assert.notEqual(await read(), first);
+  await click("Desfazer");
+  assert.equal(await read(), first);
+  await click("Libertar #1");
+  assert.equal(await select.inputValue(), "");
+  await click("Fixar alvo");
+  await page.mouse.click(490, 275);
+  await ready();
+  assert.equal(await select.inputValue(), "1");
+  await page.mouse.click(490, 275);
+  await ready();
+  await click("Remover");
+  assert.equal(await select.inputValue(), "");
+  await click("Desfazer");
+  assert.equal(await select.inputValue(), "1");
+  await hit();
+  await page.reload();
+  await ready();
+}
+export async function mirrorPath(page) {
+  const ready = async () => {
+    await page.locator(".workshop .primary:enabled").waitFor();
+    await page.evaluate(
+      () =>
+        new Promise((r) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => r())),
+        ),
+    );
+  };
+  const click = async (name) => {
+    await page.getByRole("button", { name, exact: true }).click();
+    await ready();
+  };
+  const stats = () =>
+    page.locator("canvas").evaluate((c) => JSON.parse(c.dataset.stats));
+  await ready();
+  await click("Frente");
+  const points = [
+    [295, 285],
+    [530, 503],
+    [697, 297],
+  ];
+  for (const [x, y] of points) {
+    await page
+      .getByLabel("+ Espelho", { exact: true })
+      .dragTo(page.locator("canvas"), { targetPosition: { x, y } });
+    await ready();
+  }
+  await click("Criar percurso");
+  for (const [i, [x, y]] of points.entries()) {
+    await page.mouse.click(x, y);
+    await ready();
+    const s = await stats();
+    console.log("path", i + 1, s.reflections, s.energy[6]);
+    assert.equal(s.reflections, s.sources * (i + 1));
+    assert(Math.abs(s.energy[6] - 0.9 ** (i + 1)) < 0.0001);
+  }
+  await click("Concluir percurso");
+  await click("Retirar último");
+  assert(Math.abs((await stats()).energy[6] - 0.81) < 0.0001);
+  await click("Desfazer");
+  assert(Math.abs((await stats()).energy[6] - 0.729) < 0.0001);
+  await page.reload();
+  await ready();
+}

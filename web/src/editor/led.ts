@@ -1,3 +1,4 @@
+import { route, steer } from "./path";
 import { Vector3 } from "three";
 import type { LED, Project, Vec } from "./types";
 export const standardLED: LED = {
@@ -134,4 +135,43 @@ export function description(l: LED) {
     Math.round((1000 * l.focal * l.gap) / (l.gap - l.focal)) +
     " mm da lente"
   );
+}
+
+// Keep tracking in the project snapshot so a gesture and its new angles undo together.
+export function unlock(l: LED): LED {
+  const { targetId: _, via: __, ...free } = l;
+  return free;
+}
+export function follow(p: Project): Project {
+  const list = modules(p);
+  if (!list.some((l) => l.targetId !== undefined)) return p;
+  const pieces = [...p.pieces];
+  const controlled = new Set<number>();
+  const next = list.map((l) => {
+    if (l.targetId === undefined) return l;
+    const part = p.pieces.find((x) => x.id === l.targetId);
+    if (!part) return unlock(l);
+    const result = l.enabled ? aimed(p, l, part.position) : l;
+    if (l.via === undefined) return result;
+    const path = [];
+    for (const id of route(l)) {
+      const item = p.pieces.find((x) => x.id === id);
+      if (!item) break;
+      path.push(item);
+      if (item.type === "prism") break;
+    }
+    if (l.enabled) {
+      let from = lens(p.width, result);
+      for (const [i, mirror] of path.entries()) {
+        if (mirror.type !== "mirror") break;
+        if (controlled.has(mirror.id))
+          throw Error(`Espelho #${mirror.id} já orientado por outro percurso.`);
+        controlled.add(mirror.id);
+        pieces[p.pieces.indexOf(mirror)] = steer(p, mirror, from, path[i + 1]);
+        from = new Vector3(...mirror.position);
+      }
+    }
+    return { ...result, via: path.slice(1).map((x) => x.id) };
+  });
+  return { ...p, pieces: controlled.size ? pieces : p.pieces, ...pack(next) };
 }

@@ -1,3 +1,4 @@
+import { extend, route, losses } from "./path";
 import { Quaternion, Vector3 } from "three";
 import {
   modules,
@@ -5,6 +6,8 @@ import {
   fitLED,
   ledInput,
   aimed,
+  follow,
+  unlock,
   directions,
   standardLED,
   description,
@@ -88,7 +91,7 @@ export function Workshop({
 }) {
   const [history, save] = useState(start),
     [id, select] = useState<number | null>(start.now.pieces[0]?.id ?? null),
-    [aiming, setAiming] = useState(false),
+    [aiming, setAiming] = useState<false | "once" | "lock" | "chain">(false),
     [lampIndex, focusLamp] = useState(0),
     [front, face] = useState(!start.now.frame),
     [clean, finish] = useState(false),
@@ -108,6 +111,9 @@ export function Workshop({
     lamp = Math.min(lampIndex, Math.max(0, lamps.length - 1)),
     led = lamps[lamp] ?? standardLED,
     isLED = !!p.led?.enabled,
+    path = route(led),
+    end = p.pieces.find((x) => x.id === path.at(-1)),
+    routed = led.via !== undefined,
     a = p.pieces.find((x) => x.id === id),
     prism = a?.type === "prism",
     installed = prism ? a : undefined,
@@ -209,7 +215,13 @@ export function Workshop({
       changes.frame !== undefined
         ? resizeProject(p, changes)
         : { ...p, ...changes };
-    const next = { ...adjusted, revision: p.revision + 1 };
+    let next: Project;
+    try {
+      next = follow({ ...adjusted, revision: p.revision + 1 });
+    } catch (err) {
+      fail((err as Error).message);
+      return;
+    }
     if (!next.led) {
       delete next.led;
       delete next.extraLEDs;
@@ -248,16 +260,44 @@ export function Workshop({
     if (next)
       edit(pack(lamps.map((item, j) => (i === j ? fitLED(p, next) : item))));
   }
+  function toggleLock() {
+    setAiming(false);
+    if (led.targetId !== undefined) {
+      chooseLamp(lamp, unlock(led));
+      return;
+    }
+    if (a) {
+      chooseLamp(lamp, { ...led, targetId: a.id });
+      return;
+    }
+    setAiming("lock");
+  }
   function target(part: Piece) {
     try {
-      const next = aimed(p, led, part.position);
+      if (aiming === "chain") {
+        if (blocked || pending.current) return;
+        const next = extend(p, led, part);
+        chooseLamp(lamp, next);
+        if (part.type === "prism") setAiming(false);
+        return;
+      }
+      const next = aimed(
+        p,
+        aiming === "lock" || led.targetId !== undefined
+          ? { ...unlock(led), targetId: part.id }
+          : led,
+        part.position,
+      );
       chooseLamp(lamp, next);
       setAiming(false);
     } catch (err) {
       fail((err as Error).message);
     }
   }
-  useEffect(() => setAiming(false), [p, lamp, clean, sheet]);
+  useEffect(() => setAiming(false), [lamp, clean, sheet, isLED]);
+  useEffect(() => {
+    setAiming((mode) => (mode === "chain" ? mode : false));
+  }, [p]);
   useEffect(() => {
     if (!aiming) return;
     const cancel = (e: KeyboardEvent) => {
@@ -423,16 +463,50 @@ export function Workshop({
                 + Módulo LED
               </button>
             )}
-            {!clean && isLED && (
+            {!clean && isLED && aiming !== "chain" && (
               <button
                 disabled={blocked || !p.pieces.length}
-                aria-pressed={aiming}
+                aria-pressed={!!aiming}
                 onClick={() => {
                   select(null);
-                  setAiming(!aiming);
+                  setAiming(aiming ? false : "once");
                 }}
               >
                 {aiming ? "Cancelar (Esc)" : `Apontar LED ${lamp + 1}`}
+              </button>
+            )}
+            {!clean && isLED && (!aiming || aiming === "chain") && (
+              <button
+                aria-pressed={aiming === "chain"}
+                disabled={
+                  blocked ||
+                  (!aiming &&
+                    (!p.pieces.some((x) => x.type === "mirror") ||
+                      end?.type === "prism"))
+                }
+                onClick={() => {
+                  select(null);
+                  setAiming(aiming ? false : "chain");
+                }}
+              >
+                {aiming === "chain"
+                  ? "Concluir percurso"
+                  : end
+                    ? `Refletir de #${end.id}`
+                    : "Criar percurso"}
+              </button>
+            )}
+            {!clean && isLED && !aiming && (
+              <button
+                disabled={blocked || !p.pieces.length}
+                aria-pressed={led.targetId !== undefined}
+                onClick={toggleLock}
+              >
+                {led.targetId !== undefined
+                  ? `Libertar #${led.targetId}`
+                  : a
+                    ? `Fixar em #${a.id}`
+                    : "Fixar alvo"}
               </button>
             )}
             <button
@@ -572,8 +646,14 @@ export function Workshop({
           )}
           {aiming && (
             <div className="aimPrompt" role="status">
-              LED {lamp + 1} · Toca num espelho ou prisma para apontar ao
-              centro.
+              LED {lamp + 1} ·{" "}
+              {aiming === "chain"
+                ? end
+                  ? `#${end.id} → toca no próximo espelho ou termina num prisma.`
+                  : "Toca no primeiro espelho."
+                : aiming === "lock" || led.targetId !== undefined
+                  ? "Toca num espelho ou prisma para seguir o centro."
+                  : "Toca num espelho ou prisma para apontar ao centro."}
             </div>
           )}
           <div className="status">
@@ -914,43 +994,123 @@ export function Workshop({
               <p className="hint">
                 Arrasta o módulo na moldura ou ajusta as medidas abaixo.
               </p>
+              {routed && (
+                <div className="pathSummary">
+                  <strong>Percurso · LED {lamp + 1}</strong>
+                  <p>
+                    {losses(p, led)
+                      .map(({ id, power, glass }) =>
+                        glass
+                          ? `Prisma #${id}`
+                          : `#${id} · ${+(100 * power).toFixed(2)}%`,
+                      )
+                      .join(" → ")}
+                  </p>
+                  <small>
+                    Potência teórica após cada espelho, sem obstruções.{" "}
+                    {end?.type === "mirror"
+                      ? "Saída final para a sala (+Z)."
+                      : "O prisma dispersa a luz."}
+                  </small>
+                  <div className="row">
+                    <button
+                      disabled={blocked}
+                      onClick={() => {
+                        setAiming(false);
+                        chooseLamp(
+                          lamp,
+                          led.via?.length
+                            ? { ...led, via: led.via.slice(0, -1) }
+                            : unlock(led),
+                        );
+                      }}
+                    >
+                      Retirar último
+                    </button>
+                    <button
+                      disabled={blocked}
+                      onClick={() => {
+                        setAiming(false);
+                        chooseLamp(lamp, unlock(led));
+                      }}
+                    >
+                      Libertar percurso
+                    </button>
+                  </div>
+                </div>
+              )}
               <strong>Orientação · LED {lamp + 1}</strong>
-              <div className="dimensions pair">
-                {(
-                  [
-                    ["pan", "No plano °", 180],
-                    ["tilt", "Inclinação °", 90],
-                  ] as const
-                ).map(([key, label, limit]) => (
-                  <Field
-                    key={key}
-                    label={label}
-                    value={led[key] ?? 0}
-                    change={(n) =>
-                      chooseLamp(lamp, {
-                        ...led,
-                        [key]: Math.max(-limit, Math.min(limit, n)),
-                      })
-                    }
-                  />
-                ))}
-              </div>
-              <p className="hint">
-                No plano: + para cima. Inclinação: + para a sala, − para o
-                painel.
-              </p>
+              <label>
+                Seguir alvo
+                <select
+                  aria-label="Seguir alvo"
+                  disabled={blocked}
+                  value={led.targetId ?? ""}
+                  onChange={(e) => {
+                    setAiming(false);
+                    chooseLamp(
+                      lamp,
+                      e.target.value === ""
+                        ? unlock(led)
+                        : { ...unlock(led), targetId: Number(e.target.value) },
+                    );
+                  }}
+                >
+                  <option value="">Livre</option>
+                  {p.pieces.map((part) => (
+                    <option key={part.id} value={part.id}>
+                      #{part.id} {part.type === "mirror" ? "Espelho" : "Prisma"}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {led.targetId !== undefined ? (
+                <p className="hint">
+                  A seguir #{led.targetId} · plano {+(led.pan ?? 0).toFixed(2)}°
+                  · inclinação {+(led.tilt ?? 0).toFixed(2)}°. Escolhe Livre
+                  para ajustar manualmente.
+                </p>
+              ) : (
+                <>
+                  <div className="dimensions pair">
+                    {(
+                      [
+                        ["pan", "No plano °", 180],
+                        ["tilt", "Inclinação °", 90],
+                      ] as const
+                    ).map(([key, label, limit]) => (
+                      <Field
+                        key={key}
+                        label={label}
+                        value={led[key] ?? 0}
+                        change={(n) =>
+                          chooseLamp(lamp, {
+                            ...led,
+                            [key]: Math.max(-limit, Math.min(limit, n)),
+                          })
+                        }
+                      />
+                    ))}
+                  </div>
+                  <p className="hint">
+                    No plano: + para cima. Inclinação: + para a sala, − para o
+                    painel.
+                  </p>
+                </>
+              )}
               <div className="row">
                 <button
                   disabled={blocked || !p.pieces.length}
-                  aria-pressed={aiming}
+                  aria-pressed={!!aiming}
                   onClick={() => {
                     select(null);
-                    setAiming(!aiming);
+                    setAiming(aiming ? false : "once");
                   }}
                 >
                   {aiming ? "Cancelar alvo" : "Escolher alvo"}
                 </button>
                 <button
+                  disabled={led.targetId !== undefined}
                   onClick={() => chooseLamp(lamp, { ...led, pan: 0, tilt: 0 })}
                 >
                   Repor ângulos

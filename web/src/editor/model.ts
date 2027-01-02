@@ -1,4 +1,4 @@
-import { box, modules, fitLED, pack } from "./led";
+import { follow, box, modules, fitLED, pack } from "./led";
 import { section, profiles } from "./profiles";
 import { Euler, Quaternion, Vector3 } from "three";
 import { solar } from "../engine/solar";
@@ -259,13 +259,22 @@ function checkProject(p: Project, legacy = false): string[] {
       "enabled axis y z diameter focal gap emitter" +
         (led?.inset !== undefined ? " inset" : "") +
         (led?.pan !== undefined ? " pan" : "") +
-        (led?.tilt !== undefined ? " tilt" : ""),
+        (led?.tilt !== undefined ? " tilt" : "") +
+        (led?.targetId !== undefined ? " targetId" : "") +
+        (led?.via !== undefined ? " via" : ""),
       "LED",
     );
     const { enabled, axis, y, z, diameter, focal, gap, emitter } = led;
     requireValid(
       typeof enabled === "boolean" &&
         enabled === p.led?.enabled &&
+        (led.via === undefined ||
+          (led.targetId !== undefined &&
+            Array.isArray(led.via) &&
+            led.via.length <= 16 &&
+            led.via.every((id) => integer(id, 2 ** 24)) &&
+            new Set([led.targetId, ...led.via]).size === led.via.length + 1)) &&
+        (led.targetId === undefined || integer(led.targetId, 2 ** 24)) &&
         (led.pan === undefined ||
           (Number.isFinite(led.pan) && Math.abs(led.pan) <= 180)) &&
         (led.tilt === undefined ||
@@ -424,12 +433,14 @@ export function parse(text: string): Project {
   }
   try {
     validate(project);
-    return project;
+    const tracked = follow(project);
+    validate(tracked);
+    return tracked;
   } catch (error) {
     // v7 accepted protruding parts. Only migrate previously valid geometry.
     if (!project?.frame) throw error;
     checkProject(project, true);
-    const adjusted = resizeProject(project, {});
+    const adjusted = follow(resizeProject(project, {}));
     validate(adjusted);
     return adjusted;
   }

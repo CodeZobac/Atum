@@ -81,3 +81,57 @@ it("fits vertical, backward and tilted cartridges and rejects invalid saved angl
     ).toThrow();
   expect(() => aimed(blank, standardLED, [-0.29, 0, 0.03])).toThrow();
 });
+import { follow, unlock, modules } from "./led";
+import { fitPiece, resizeProject } from "./model";
+it("follows either endpoint across resize and import, without moving unrelated lamps", () => {
+  for (const glass of [false, true]) {
+    const part = fitPiece(blank, {
+      ...piece(7, glass),
+      position: [0, 0.04, 0.03],
+      width: 0.03,
+      height: 0.04,
+    });
+    const other = { ...standardLED, y: -0.1 };
+    const p = follow({
+      ...blank,
+      pieces: [part],
+      led: { ...standardLED, targetId: 7 },
+      extraLEDs: [other],
+    });
+    const moved = follow({
+      ...p,
+      pieces: [{ ...part, position: [0.05, 0.12, 0.035] }],
+    });
+    const shifted = follow({ ...moved, led: { ...moved.led!, y: 0.08 } });
+    expect(moved.led!.pan).toBeGreaterThan(p.led!.pan!);
+    expect(shifted.led!.pan).toBeLessThan(moved.led!.pan!);
+    expect(modules(shifted)[1]).toBe(other);
+    const resized = follow(
+      resizeProject(shifted, { width: 0.48, height: 0.36 }),
+    );
+    const saved = parse(
+      JSON.stringify({ ...resized, led: { ...resized.led, pan: 0 } }),
+    );
+    expect(saved.led!.pan).toBeCloseTo(resized.led!.pan!, 6);
+    const free = follow({ ...saved, pieces: [] });
+    expect(free.led).toEqual(unlock(saved.led!));
+    expect(free.led!.targetId).toBeUndefined();
+    expect(follow({ ...free, pieces: [part] }).led).toEqual(free.led);
+  }
+});
+it("preserves a lock through solar mode and rejects an unreachable target atomically", () => {
+  const p = {
+    ...blank,
+    led: { ...standardLED, targetId: 3, enabled: false },
+    pieces: [piece(3)],
+  };
+  expect(follow(p).led).toEqual(p.led);
+  expect(() =>
+    follow({
+      ...p,
+      led: { ...p.led, enabled: true },
+      pieces: [{ ...piece(3), position: [-0.29, 0, 0.03] }],
+    }),
+  ).toThrow(/próximo/);
+  expect(p.led.targetId).toBe(3);
+});

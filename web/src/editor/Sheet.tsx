@@ -366,6 +366,9 @@ function Lighting({ project, result }: { project: Project; result: Result }) {
             · emissor Ø{length(led.emitter)} · lente Ø{length(led.diameter)} ·
             focal +{length(led.focal)} · distância {length(led.gap)} mm · plano{" "}
             {fmt(led.pan ?? 0, 2)}° · inclinação {fmt(led.tilt ?? 0, 2)}°
+            {led.targetId !== undefined
+              ? ` · alvo #${[led.targetId, ...(led.via ?? [])].join(" → #")}`
+              : ""}
           </p>
         ))
       ) : (

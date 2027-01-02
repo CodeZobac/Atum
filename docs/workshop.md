@@ -27,7 +27,9 @@ W e H em metros. Medir ao centro da face refletora ou ao centroide do prisma. N�
 
 ## Apontar a uma peça
 
-Seleciona o módulo em **Luz** ou toca no corpo metálico. Escolhe **Apontar LED** e toca no espelho ou prisma, na vista frontal, em 3D ou na lista. **Esc** cancela. O feixe central aponta para o centro da peça nesse instante. Não há seguimento automático: se mudares a peça, volta a apontar. Uma peça intermédia pode intercetar o feixe e o dorso do espelho não reflete.
+Seleciona o módulo em **Luz** ou toca no corpo metálico. Escolhe **Apontar LED** e toca no espelho ou prisma, na vista frontal, em 3D ou na lista. **Esc** cancela. O feixe central aponta para o centro da peça nesse instante. Por predefinição é um ajuste único. Para manter a direção alinhada, usa **Fixar alvo** e toca numa peça, ou **Fixar em #** com a peça selecionada. Em **Luz → Seguir alvo** também podes escolher a peça pelo nome. Cada LED tem a sua própria escolha. Uma peça intermédia pode intercetar o feixe e o dorso do espelho não reflete.
+
+Com o alvo fixo, o módulo acompanha o centro quando moves a peça ou o LED. O corpo roda durante o arrasto e o motor recalcula a luz ao largar. A última posição válida é mantida se o conjunto deixar de caber. Para mudar de alvo, volta a apontar. **Libertar** ou **Livre** mantém os últimos ângulos e devolve o ajuste manual. Remover a peça liberta os LEDs que a seguiam; **Desfazer** recupera a peça e as ligações. O JSON guarda o identificador opcional `targetId` e a ficha indica o alvo.
 
 **No plano** (−180° a +180°) roda desde o eixo do lado de montagem em direção a +Y para valores positivos. **Inclinação** (−90° a +90°) é positiva para a sala e negativa para o painel. **Repor ângulos** realinha o módulo com o eixo original. O pivô é o emissor. Um pequeno ajuste à posição pode ser necessário para o corpo caber. A ficha indica a posição final e os ângulos. Em JSON, `pan` e `tilt` são opcionais em graus; a ausência equivale a zero.
 
@@ -49,3 +51,13 @@ Usa **+ Módulo LED** para inserir até oito módulos. Arrasta o corpo metálico
 [Exemplo v1](oficina.json). `atum.project.v1` usa metros, IDs inteiros 0…16777216, coordenadas do motor, dimensões e quaternion sem arredondamento de leitura. A fonte manual situa-se em (0,0,2) m; janela em Z=4 m; localização, fuso e hora são incluídos mesmo em modo manual. Rever a localização antes de partilhar. Os resultados são recalculados ao abrir; sem histórico, câmara ou memória WASM no ficheiro. Para reproduzir o PDF abrir o exemplo, selecionar Ficha e imprimir. Desenhos sem escala, agrupados em até três peças por folha com IDs correspondentes.
 
 **Antes de montar:** verificar percurso solar e encandeamento. O modelo não conhece ferragens, espessura do espelho nem resistência estrutural e não certifica a instalação.
+
+## Percurso por vários espelhos
+
+1. Coloca os espelhos e seleciona o LED. Em **Criar percurso**, toca nos espelhos pela ordem do feixe. Se o LED já segue um espelho, escolhe **Refletir de #** e indica o próximo. A lista **Na moldura** também funciona quando um espelho está de perfil.
+2. Cada clique roda a face refletora do espelho anterior para enviar o raio central ao centro da peça seguinte. O último espelho aponta para a sala (+Z). **Concluir percurso** ou **Esc** termina a escolha sem perder os passos. Também podes terminar num prisma; a partir daí o vidro determina os caminhos espectrais.
+3. Move uma peça ou o LED e a orientação dos espelhos é recalculada. Confirma na ficha as dimensões ajustadas à moldura. Para rodar à mão, escolhe **Libertar percurso**. **Retirar último** encurta a sequência. Remover uma peça corta a sequência nesse ponto. Não se repetem espelhos, nem se pode controlar o mesmo espelho com dois percursos.
+
+Em **Luz**, a potência indicada é o produto das refletividades: 90%, 81%, 72,9% para três espelhos de 90%. O motor traça os raios reais da simulação: abertura finita, obstruções, limite de interações e corte de intensidade podem reduzir a potência recebida. No JSON, `targetId` é a primeira peça; `via`, quando presente, guarda a sequência seguinte. Uma lista vazia representa um espelho a apontar para a sala. Sem `via` o LED apenas segue a peça, sem a rodar.
+
+Exemplo para **Abrir JSON**: [três reflexões](three-reflections.json), 512 raios e três espelhos de 90%.

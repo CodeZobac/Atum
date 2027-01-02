@@ -1,4 +1,4 @@
-import {editor, palette, solarDay, led, frameLimits, aimLED} from "./editor-check.mjs";
+import {editor, palette, solarDay, led, frameLimits, aimLED, lockLED, mirrorPath} from "./editor-check.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({
@@ -33,6 +33,8 @@ try {
     }
   });
   await page.goto(process.argv[2] ?? "http://localhost:4173");
+  await mirrorPath(page);
+  await lockLED(page);
   await aimLED(page);
   await frameLimits(page);
   await led(page);

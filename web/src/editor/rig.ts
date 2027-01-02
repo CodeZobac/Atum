@@ -6,7 +6,7 @@ import { section } from "./profiles";
 import * as T from "three";
 import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
-import { fitLED, modules, pack } from "./led";
+import { follow, fitLED, modules, pack } from "./led";
 import { validate, fitPiece } from "./model";
 import type { Piece, Project, LED } from "./types";
 
@@ -460,6 +460,15 @@ export function rig(
     if (mesh === active?.mesh) tag.position.copy(mesh.position);
     schedule();
   }
+  function previewPart(project: Project, part: Piece) {
+    const next = follow({
+      ...project,
+      pieces: project.pieces.map((x) => (x.id === part.id ? part : x)),
+    });
+    validate(next);
+    if (modules(project).some((l) => l.targetId === part.id))
+      emitter.update(next, state?.lamp);
+  }
   function move(e: PointerEvent) {
     if (direct && state && press) {
       if (e.pointerId !== press.id) return;
@@ -496,10 +505,7 @@ export function rig(
               z,
             ];
           const candidate = fitPiece(project, next);
-          validate({
-            ...project,
-            pieces: project.pieces.map((p) => (p === part ? candidate : p)),
-          });
+          previewPart(project, candidate);
           direct.candidate = candidate;
           showPart(candidate, part);
         } else if (lamp !== undefined) {
@@ -510,7 +516,7 @@ export function rig(
             inset: round((l.inset ?? 0.002) + delta.x * l.axis),
             y: round(l.y + delta.y),
           });
-          const next = { ...project, ...pack(list) };
+          const next = follow({ ...project, ...pack(list) });
           validate(next);
           direct.module = list[lamp];
           emitter.update(next, lamp);
@@ -543,10 +549,7 @@ export function rig(
     const p = fitPiece(project, raw);
     let message = "";
     try {
-      validate({
-        ...project,
-        pieces: project.pieces.map((item) => (item.id === p.id ? p : item)),
-      });
+      previewPart(project, p);
       drag.candidate = p;
     } catch (err) {
       message = "Sem espaço · última posição válida";
@@ -566,6 +569,7 @@ export function rig(
         canvas.releasePointerCapture(id);
       state.preview(null);
       if (part) {
+        if (!commit) emitter.update(state.project, state.lamp);
         showPart(commit && candidate ? candidate : part, part);
         if (commit) {
           state.select(part.id);
@@ -587,7 +591,10 @@ export function rig(
     if (id !== undefined && canvas.hasPointerCapture(id))
       canvas.releasePointerCapture(id);
     const valid = commit && candidate;
-    if (!valid) restore(original);
+    if (!valid) {
+      restore(original);
+      emitter.update(state.project, state.lamp);
+    }
     tag.position.copy(active.mesh.position);
     active.outline.material.color.set(0xffca73);
     state.preview(null);
