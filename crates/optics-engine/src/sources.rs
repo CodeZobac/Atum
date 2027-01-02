@@ -13,9 +13,43 @@ struct Grid {
     rows: usize,
 }
 #[derive(Clone, Copy)]
+struct Convex {
+    radius: f64,
+    curvature: f64,
+    emitter_radius: f64,
+    gap: f64,
+}
+impl Convex {
+    fn sample(self, ray: &mut Ray, i: usize, count: usize) {
+        // Equal-area disk and independent low-discrepancy emitter samples in YZ.
+        let disk = |r: f64, turns: f64| {
+            let (sin, cos) = (std::f64::consts::TAU * turns).sin_cos();
+            V::new(0., cos * r, sin * r)
+        };
+        let j = i as f64;
+        let aperture = if count == 1 {
+            V::ZERO
+        } else {
+            disk(
+                self.radius * ((j + 0.5) / count as f64).sqrt(),
+                j * 0.381966011250105,
+            )
+        };
+        let emitter = disk(
+            self.emitter_radius * (j * 0.754877666).fract().sqrt(),
+            j * 0.569840291,
+        );
+        ray.origin += aperture;
+        // Thin positive lens: slope_out=(aperture-emitter)/gap - aperture/f.
+        ray.direction =
+            (ray.direction + aperture * self.curvature - emitter / self.gap).normalize();
+    }
+}
+#[derive(Clone, Copy)]
 pub struct Sources {
     ray: Ray,
     grid: Option<Grid>,
+    lens: Option<Convex>,
     pub count: usize,
     pub weight: f64,
 }
@@ -24,9 +58,45 @@ impl Sources {
         Self {
             ray,
             grid: None,
+            lens: None,
             count,
             weight: 1.,
         }
+    }
+    pub fn led(input: &[f32], count: usize) -> Result<Self, String> {
+        let &[x, y, z, axis, diameter, focal, gap, emitter] = input else {
+            return Err("Expected 8 LED parameters".into());
+        };
+        if !input.iter().all(|x| x.is_finite())
+            || !matches!(axis, -1. | 1.)
+            || diameter <= 0.
+            || focal <= 0.
+            || gap <= 0.
+            || emitter < 0.
+            || emitter > diameter
+            || diameter > focal.min(gap)
+        {
+            return Err("Invalid convex LED optics".into());
+        }
+        let ray = Ray {
+            origin: V::new(x.into(), y.into(), z.into()),
+            direction: V::X * f64::from(axis),
+            rgb: [1.; 3],
+            intensity: 1.,
+        };
+        let lens = Convex {
+            radius: f64::from(diameter) / 2.,
+            curvature: 1. / f64::from(gap) - 1. / f64::from(focal),
+            emitter_radius: f64::from(emitter) / 2.,
+            gap: gap.into(),
+        };
+        Ok(Self {
+            ray,
+            grid: None,
+            lens: Some(lens),
+            count,
+            weight: if count == 0 { 0. } else { 1. / count as f64 },
+        })
     }
     pub fn solar(
         room: &Room,
@@ -95,6 +165,7 @@ impl Sources {
         };
         Ok(Self {
             ray,
+            lens: None,
             grid: Some(Grid {
                 width,
                 height,
@@ -107,7 +178,9 @@ impl Sources {
     pub fn rays(self) -> impl Iterator<Item = Ray> {
         (0..self.count).map(move |i| {
             let mut ray = self.ray;
-            if let Some(Grid {
+            if let Some(lens) = self.lens {
+                lens.sample(&mut ray, i, self.count)
+            } else if let Some(Grid {
                 width,
                 height,
                 rows,

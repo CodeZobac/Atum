@@ -51,7 +51,7 @@ fn sun(e: &mut Engine, n: usize) {
 #[test]
 fn analytic_and_faces() {
     let mut e = Engine::new();
-    assert_eq!(contract_version(), 6);
+    assert_eq!(contract_version(), 7);
     sun(&mut e, 1);
     assert_eq!(e.hits[7], 4.);
     close(e.hits[1] as f64, 1. - 4.1 / SQRT3, 1e-4);
@@ -265,4 +265,41 @@ fn spectral_thresholds_are_unscaled() {
             close(band[1] * n as f64 / e.energy()[0], 0.13, 0.01);
         }
     }
+}
+
+#[test]
+fn positive_lens_collimates_focuses_or_spreads() {
+    for sign in [-1., 1.] {
+        for gap in [0.02, 0.03, 0.06] {
+            let input = [0., 0., 0.03, sign, 0.012, 0.03, gap, 0.];
+            let src = Sources::led(&input, 128).unwrap();
+            for ray in src.rays() {
+                let radial = ray.origin - glam::DVec3::Z * f64::from(input[2]);
+                assert!(radial.length() <= 0.006001);
+                let at_60 = radial + ray.direction * (0.06 / ray.direction.x.abs())
+                    - glam::DVec3::X * 0.06 * f64::from(sign);
+                if gap == 0.03 {
+                    assert_eq!(ray.direction, glam::DVec3::X * f64::from(sign))
+                } else if gap == 0.06 {
+                    assert!(at_60.length() < 1e-8)
+                } else {
+                    assert!(at_60.length() > radial.length())
+                }
+            }
+        }
+    }
+}
+#[test]
+fn led_normalizes_and_rejects_negative_focus() {
+    let mut e = Engine::new();
+    let mut a = [-0.27, 0., 0.03, 1., 0.012, 0.03, 0.03, 0.0005];
+    e.trace_led(&a, 512., 16.).unwrap();
+    assert_eq!(e.walls(), 512);
+    assert!((e.energy()[0] - 1.).abs() < 1e-8);
+    a[5] = -0.03;
+    assert!(e.trace_led(&a, 512., 16.).is_err());
+    assert_eq!(e.walls(), 512);
+    a[5] = 0.03;
+    e.trace_led(&a, 0., 16.).unwrap();
+    assert_eq!(e.walls(), 0);
 }

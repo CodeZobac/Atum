@@ -1,6 +1,10 @@
-# WASM ↔ Three.js · v6
+# WASM ↔ Three.js · v7
 
-Right-handed metres, +Y up, board XY at Z=0, +Z into room. Directions describe propagation. `contract_version() = 6`, `vector_probe() = 5`. Use the memory returned by generated `init()`. The loader verifies the legacy golden record, a two-leg mirror record, a seven-entry glass probe, a solar wall record and darkness before mounting.
+Right-handed metres, +Y up, board XY at Z=0, +Z into room. Directions describe propagation. `contract_version() = 7`, `vector_probe() = 5`. Use the memory returned by generated `init()`. The loader verifies the legacy golden record, a two-leg mirror record, a seven-entry glass probe, a solar wall record and darkness before mounting.
+
+## Integrated LED
+
+`trace_led(Float32Array([lensX,y,z,axis,diameter,focal,gap,emitterDiameter]),count,limit)` uses metres, axis +1 or −1 along X. Set `set_solar_mode(true)` before editing non-manual optics to suppress dormant manual-grid checks. The focal length is **positive**. Rays start at the convex lens principal plane. For transverse aperture vector h and emitter offset u, outgoing slope is (h−u)/gap − h/focal. Equal-area aperture samples and a small circular white emitter approximate a thin lens. Unit total outgoing power for nonzero count. The same hit, spectral, interaction and energy limits apply. No absolute illuminance, spectral calibration, losses, housing shadows or return paths through the lens are modelled.
 
 ## Solar and hit extension
 

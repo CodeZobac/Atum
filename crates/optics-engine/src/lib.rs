@@ -13,7 +13,7 @@ const CAP: usize = 2000 * spectral::BUDGET;
 const STRIDE: usize = 10;
 #[wasm_bindgen]
 pub fn contract_version() -> u32 {
-    6
+    7
 }
 #[wasm_bindgen]
 pub fn vector_probe() -> f32 {
@@ -141,6 +141,11 @@ impl Engine {
         self.publish(self.manual(self.source, n), b)?;
         self.manual_count = n;
         Ok(())
+    }
+    /// Lens centre XYZ, signed X axis, clear diameter, focal length, LED gap and emitting diameter, in metres.
+    pub fn trace_led(&mut self, input: &[f32], count: f64, limit: f64) -> Result<(), String> {
+        let (n, b) = counts(count, limit)?;
+        self.publish(Sources::led(input, n)?, b)
     }
     pub fn trace_solar(
         &mut self,

@@ -1,3 +1,4 @@
+import { standardLED } from "./led";
 import type { Light, Piece, Project } from "./types";
 import type { initial } from "../render/studio";
 import { lisbon } from "../engine/solar";
@@ -136,6 +137,7 @@ export const blank: Project = {
   height: 0.4,
   grid: false,
   frame: standardFrame,
-  light: { ...source, count: 512, beams: false, spots: false },
+  led: standardLED,
+  light: { ...source, solar: false, count: 512, beams: true, spots: true },
   pieces: [],
 };

@@ -25,6 +25,12 @@ W e H em metros. Medir ao centro da face refletora ou ao centroide do prisma. N�
 - Durante o gesto mantém-se a projeção anterior. Ao largar, confirma-se a revisão após simular, sem reduzir a amostragem. Repor fecha um aviso de edição rejeitada. Noite e zero raios são válidos. Hora local e fuso IANA seguem o [modelo solar](solar.md); horas repetidas ou inexistentes não são aceites.
 - Os nove cenários de laboratório continuam independentes do quadro. **Copiar para quadro** testa as dimensões iniciais sem redimensionar nem deslocar peças. Uma cena demasiado grande é recusada. **Quadro** abre o trabalho da sessão.
 
+## LED integrado e lente convexa
+
+Numa moldura nova, **Luz → LED** usa uma lente positiva de +30 mm, abertura de 12 mm e um emissor de 0,5 mm. O LED começa 2 mm para dentro do aro esquerdo ou direito. Y mede-se do centro e Z da traseira. **Colimar** iguala a distância LED–lente à focal. Um emissor pontual (Ø 0) dá raios paralelos nessa posição; a fonte de 0,5 mm conserva uma abertura de cerca de 0,95°. Com a mesma lente, experimenta 20 mm (divergente) ou 60 mm (foco nominal a 60 mm depois da lente). O aro opaco pode travar o feixe: posiciona um prisma no percurso e usa **Ver luz** para o inspecionar.
+
+O JSON guarda `led` em metros. Projetos antigos mantêm a iluminação original. **Solar**, **LED** e **Manual** são alternativas. A lente 3D é esquemática e o traçado começa na sua saída. O modelo é geométrico, sem calibração de um LED comercial.
+
 ## Dia solar
 
 1. Em **Projeto e ficheiros → Tríptico · Lisboa** abre [a composição de exemplo](triptico.json), ou usa as tuas peças. Define data, latitude, longitude, fuso, orientação da normal da parede e janela em **Luz** e **Simulação avançada**. A sala é fixa: largura 6 m, altura 4 m, fundo 4,1 m. A textura do aro e os reflexos de estúdio no vidro e no espelho são ilustrativos e independentes do motor ótico.

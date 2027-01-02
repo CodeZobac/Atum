@@ -334,7 +334,8 @@ const states: Record<string, string> = {
   "Zero samples": "Sem amostras",
 };
 function Lighting({ project, result }: { project: Project; result: Result }) {
-  const l = project.light,
+  const led = project.led?.enabled ? project.led : null,
+    l = project.light,
     { sun, energy, diagnostics } = result;
   const power = (n: number) =>
     Number(n.toPrecision(6)).toString().replace(".", ",");
@@ -349,31 +350,49 @@ function Lighting({ project, result }: { project: Project; result: Result }) {
   return (
     <>
       <div className="at-rule">
-        Fonte {sun ? "solar · " + states[sun.state] : "manual · luz branca"}
+        Fonte{" "}
+        {led
+          ? "LED · lente convexa"
+          : sun
+            ? "solar · " + states[sun.state]
+            : "manual · luz branca"}
       </div>
-      <p>
-        <b>
-          {l.date} · {l.time} · {l.zone} {sun && `(UTC${sun.offset})`}
-        </b>
-        <br />
-        Latitude {l.latitude}° · Longitude {l.longitude}° · Orientação da parede
-        B (+Z) {l.bearing}° a partir do norte, sentido horário.
-        {!sun &&
-          " Dados solares guardados no projeto, inativos nesta simulação."}
-      </p>
-      <p>
-        {sun
-          ? `Azimute ${fmt(sun.azimuth, 2)}° · Altura ${fmt(sun.altitude, 2)}° · ${sun.instant}`
-          : "Fonte manual centrada em (0; 0; 2) m."}
-        <br />
-        Direção de propagação: ({vector(sun?.direction ?? [l.dx, l.dy, l.dz])}).
-      </p>
-      <p>
-        Janela{!sun ? " (inativa)" : ""}: {length(l.width)} ×{" "}
-        {length(l.apertureHeight)} mm · centro ({length(l.wx)}; {length(l.wy)};
-        4000,0) mm face ao centro do quadro.
-      </p>
-      <div className="at-rule">Traçado · contrato v6</div>
+      {led ? (
+        <p>
+          LED à {led.axis === 1 ? "esquerda (+X)" : "direita (−X)"}, 2 mm para
+          dentro da abertura. Y relativo ao centro {length(led.y)} mm · Z{" "}
+          {length(led.z)} mm. Emissor Ø {length(led.emitter)} mm · lente Ø{" "}
+          {length(led.diameter)} mm · focal +{length(led.focal)} mm · LED–lente{" "}
+          {length(led.gap)} mm.
+        </p>
+      ) : (
+        <>
+          <p>
+            <b>
+              {l.date} · {l.time} · {l.zone} {sun && `(UTC${sun.offset})`}
+            </b>
+            <br />
+            Latitude {l.latitude}° · Longitude {l.longitude}° · Orientação da
+            parede B (+Z) {l.bearing}° a partir do norte, sentido horário.
+            {!sun &&
+              " Dados solares guardados no projeto, inativos nesta simulação."}
+          </p>
+          <p>
+            {sun
+              ? `Azimute ${fmt(sun.azimuth, 2)}° · Altura ${fmt(sun.altitude, 2)}° · ${sun.instant}`
+              : "Fonte manual centrada em (0; 0; 2) m."}
+            <br />
+            Direção de propagação: (
+            {vector(sun?.direction ?? [l.dx, l.dy, l.dz])}).
+          </p>
+          <p>
+            Janela{!sun ? " (inativa)" : ""}: {length(l.width)} ×{" "}
+            {length(l.apertureHeight)} mm · centro ({length(l.wx)};{" "}
+            {length(l.wy)}; 4000,0) mm face ao centro do quadro.
+          </p>
+        </>
+      )}
+      <div className="at-rule">Traçado · contrato v7</div>
       <p>
         {l.count} raios pedidos · {result.sources} emitidos · limite {l.limit} ·{" "}
         {result.count} segmentos · {result.hits} impactos · {result.reflections}{" "}
@@ -381,9 +400,11 @@ function Lighting({ project, result }: { project: Project; result: Result }) {
       </p>
       <p>
         Potência relativa ·{" "}
-        {sun
-          ? "ponderada pela área projetada da janela"
-          : "uma unidade por raio emitido"}
+        {led
+          ? "normalizada à saída da lente"
+          : sun
+            ? "ponderada pela área projetada da janela"
+            : "uma unidade por raio emitido"}
         . Não corresponde a iluminância medida.
       </p>
       <p>

@@ -1,3 +1,4 @@
+import { lensX } from "./led";
 import { section, profiles } from "./profiles";
 import { Euler, Quaternion, Vector3 } from "three";
 import { solar } from "../engine/solar";
@@ -202,7 +203,8 @@ export function validate(p: Project): string[] {
   fields(
     p,
     "version units name revision width height pieces light grid" +
-      (p?.frame !== undefined ? " frame" : ""),
+      (p?.frame !== undefined ? " frame" : "") +
+      (p?.led !== undefined ? " led" : ""),
     "Projeto",
   );
   requireValid(
@@ -238,6 +240,38 @@ export function validate(p: Project): string[] {
   const ids = new Set<number>(),
     shapes: Shape[] = [],
     warnings: string[] = [];
+  const led = p.led;
+  if (led !== undefined) {
+    fields(led, "enabled axis y z diameter focal gap emitter", "LED");
+    const { enabled, axis, y, z, diameter, focal, gap, emitter } = led;
+    requireValid(
+      typeof enabled === "boolean" &&
+        !(enabled && p.light.solar) &&
+        (axis === 1 || axis === -1) &&
+        [y, z, diameter, focal, gap, emitter].every(Number.isFinite),
+      "Configuração do LED inválida.",
+    );
+    requireValid(
+      diameter >= 0.001 &&
+        diameter <= Math.min(focal, gap) &&
+        focal <= 1 &&
+        gap <= 1 &&
+        emitter >= 0 &&
+        emitter <= diameter,
+      "Lente convexa: a focal e a distância devem ser positivas e pelo menos iguais ao diâmetro (mín. 1 mm). Emissor entre 0 e o diâmetro da lente.",
+    );
+    if (enabled) {
+      requireValid(
+        gap + 0.002 + diameter * 0.12 < p.width &&
+          Math.abs(y) + diameter / 2 < p.height / 2 &&
+          z >= diameter / 2 &&
+          z + diameter / 2 < 4,
+        "O conjunto LED e lente não cabe na abertura. Ajusta a posição ou o diâmetro.",
+      );
+      if (p.frame && z + diameter / 2 > p.frame.depth + tolerance)
+        warnings.push("A lente ultrapassa a profundidade do aro.");
+    }
+  }
   let prismCount = 0;
   for (const part of p.pieces) {
     fields(
@@ -323,6 +357,22 @@ export function validate(p: Project): string[] {
           ),
           label + "deixa folga entre o vidro e o aro.",
         );
+    }
+    if (led?.enabled) {
+      // Reserve a conservative rectangular envelope between emitter and lens.
+      const r = led.diameter / 2 + clearance;
+      const outside =
+        s.points.every(
+          (v) =>
+            led.axis * (v.x - lensX(p.width, led)) >
+            led.diameter * 0.12 + clearance,
+        ) ||
+        [1, -1].some(
+          (sign) =>
+            s.points.every((v) => sign * (v.y - led.y) > r) ||
+            s.points.every((v) => sign * (v.z - led.z) > r),
+        );
+      requireValid(outside, label + "deixa livre o espaço do LED e da lente.");
     }
     for (const previous of shapes) compare(previous, s, warnings);
     shapes.push(s);

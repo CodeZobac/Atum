@@ -35,7 +35,18 @@ export type Light = Pick<
   | "radius"
   | "exposure"
 >;
+export type LED = {
+  enabled: boolean;
+  axis: 1 | -1;
+  y: number;
+  z: number;
+  diameter: number;
+  focal: number;
+  gap: number;
+  emitter: number;
+};
 export type Project = {
+  led?: LED;
   version: "atum.project.v1";
   units: "m";
   name: string;
@@ -45,5 +56,5 @@ export type Project = {
   pieces: Piece[];
   light: Light;
   grid: boolean;
-  frame?: {rim:number; depth:number};
+  frame?: { rim: number; depth: number };
 };
