@@ -1,6 +1,6 @@
-# WASM ↔ Three.js · v4
+# WASM ↔ Three.js · v6
 
-Right-handed metres, +Y up, board XY at Z=0, +Z into room. Directions describe propagation. `contract_version() = 4`, `vector_probe() = 5`. Use the memory returned by generated `init()`. The loader verifies the legacy golden record, a two-leg mirror record, a seven-entry glass probe, a solar wall record and darkness before mounting.
+Right-handed metres, +Y up, board XY at Z=0, +Z into room. Directions describe propagation. `contract_version() = 6`, `vector_probe() = 5`. Use the memory returned by generated `init()`. The loader verifies the legacy golden record, a two-leg mirror record, a seven-entry glass probe, a solar wall record and darkness before mounting.
 
 ## Solar and hit extension
 
@@ -12,9 +12,11 @@ For N>0 take `round(sqrt(N×height/width))` rows clamped to 1…N. The first rem
 
 `hit_ptr_bytes()`, `hit_active_floats()`, `hit_capacity()` follow the segment pointer, active-float and record-capacity rules. Hit stride 10 f32: `[x,y,z,r,g,b,power,face,bandNm,sourceId]`. One exact incoming wall termination rounded from f64 geometry, no render bias. Faces 0…5 = −X,+X,−Y (floor),+Y (ceiling),−Z,+Z. White = 0 nm. Zero-based source ID. No hit for any non-wall terminal, and `generate` clears the hit count. Reject overlapping ranges; never read inactive tails.
 
-`energy()` copies seven f64 values `[emitted,...six received powers in face order]`. Face sum plus diagnostics 1…6 equals emitted within `1e−6 × max(1,emitted)`; tests compare summed rounded hits separately at this tolerance. Do not sum legs. Both arrays together occupy 10,240,000 bytes. JS copies 216 + 56 summary bytes per physical update plus scalar counters, not the paths. WASM input copies include the 16-byte window, 24-byte room on setup and 44 bytes per changed optic record. GPU instance buffers add up to 10,240,000 bytes when both uploaded, excluding static geometry, textures, driver and framebuffer costs. Growth, relocation or capacity changes replace affected views and geometries after WASM calls. `canvas.dataset.stats` includes counts, `draws`/`hitDraws`, `views`/`hitViews`, memoryBytes, traceMs, renderMs (CPU submission only), energy and diagnostics.
+`energy()` copies seven f64 values `[emitted,...six received powers in face order]`. Face sum plus diagnostics 1…6 equals emitted within `1e−6 × max(1,emitted)`; tests compare summed rounded hits separately at this tolerance. Do not sum legs. Both arrays together occupy 10,240,000 bytes. JS copies 216 + 56 summary bytes per physical update plus scalar counters, not the paths. WASM input copies include the 16-byte window, 24-byte room on setup and 44 bytes per changed optic record (48 for an explicit prism profile), plus 16 for a changed frame. GPU instance buffers add up to 10,240,000 bytes when both uploaded, excluding static geometry, textures, driver and framebuffer costs. Growth, relocation or capacity changes replace affected views and geometries after WASM calls. `canvas.dataset.stats` includes counts, `draws`/`hitDraws`, `views`/`hitViews`, memoryBytes, traceMs, renderMs (CPU submission only), energy and diagnostics.
 
 ## Scene inputs
+
+- `set_frame(Float32Array([openingWidth, openingHeight, railWidth, depth]))` or an empty array for no frame. The open sleeve surrounds XY at 0 ≤ Z ≤ depth. Ten analytic planes clip rays against the front, back, inside and outside. Rail hits contribute to absorption, not room impacts. The editor constrains optics to the opening; custom callers must keep sources and optics clear of the rails.
 
 - `set_room(Float32Array)` takes `[minX,minY,minZ,maxX,maxY,maxZ]`, default `[-3,-2,-0.1,3,2,4]`. Strictly ordered finite bounds must enclose the current manual source in manual mode and all mirror corners. Six absorbing quads, including floor and ceiling. To relocate to disjoint bounds, expand first, move contents, then shrink.
 - `set_source(x,y,z)` defaults to `(0,0,2)`. Linear white, intensity 1. `set_direction(dx,dy,dz)` normalizes finite nonzero vectors after scaling. Without an explicit direction, trace uses −Z; legacy generate retains +Z.
@@ -27,13 +29,15 @@ Two-sided Möller–Trumbore in f64 on f32 inputs. Reject |det| ≤ 10⁻⁷ × 
 
 ### Mirror-only mode (unchanged v2)
 
-Emit the incident leg first. Stop at a wall, back, exhausted bounce budget or next intensity strictly below 0.05, in that order. Otherwise normalize `d − 2(d·n)n` and multiply intensity once by reflectivity. RGB unchanged. Silvered glass 0.90 and acrylic 0.80 are design presets. `walls()+backs()+limits()+cutoffs() = sources()`; `segments() = sources()+reflections()`. Only traced outgoing legs count. Successful legacy generation clears physical statistics.
+Emit the incident leg first. Stop at a wall, back, exhausted bounce budget or next intensity strictly below 0.05, in that order. Otherwise normalize `d − 2(d·n)n` and multiply intensity once by reflectivity. RGB unchanged. Silvered glass 0.90 and acrylic 0.80 are design presets. Without a frame `walls()+backs()+limits()+cutoffs() = sources()`; `segments() = sources()+reflections()`. Only traced outgoing legs count. Successful legacy generation clears physical statistics.
 
 Mirror-only maximum: 2,000 × 17 = **34,000 segments** × 10 f32 = **340,000 floats / 1,360,000 bytes (~1.30 MiB)**. This is active data, not the allocation.
 
 ### Glass mode
 
-`set_prisms(Float32Array)` accepts zero (remove) or one `[id,cx,cy,cz,qx,qy,qz,qw,sideLength,extrusionLength,materialId]`. The ID shares the mirror namespace. All values finite; unit quaternion within 10⁻⁵, renormalized; both lengths > 2 × 10⁻⁵ m. Grade 1 = CDGM H-K9L, 2 = SCHOTT F2. Local XZ vertices `(−s/2,−r),(s/2,−r),(0,2r)` with `r=s/√12` at `Y=±extrusionLength/2`. Eight triangles, five outward normals. Viewer yaw is around Y; API supports full rotation.
+`set_prisms(Float32Array)` accepts zero (remove) or up to 16 records `[id,cx,cy,cz,qx,qy,qz,qw,sideLength,extrusionLength,materialId,profile]`. Stride is always 12 except for a single legacy 11-float record. Profile: 0 (default) equilateral, 1 right isosceles, 2 right scalene. Base length s is the hypotenuse for profiles 1 and 2. The ID shares the mirror namespace. All values finite; unit quaternion within 10⁻⁵, renormalized; both lengths > 2 × 10⁻⁵ m. Grade 1 = CDGM H-K9L, 2 = SCHOTT F2. Local XZ vertices `(−s/2−d,−r),(s/2−d,−r),(2d,2r)` with `(d,r)=(0,s/√12),(0,s/6),(s/12,s/(2√12))` respectively at `Y=±extrusionLength/2`. Eight triangles, five outward normals. Viewer yaw is around Y; API supports full rotation.
+
+Sort by ID. Reject duplicate IDs, touching or overlapping solids using face normals and pairwise edge cross products. In air, test the closest room/mirror/frame hit once and cull glass using bounding spheres before triangle tests. Inside a solid only its own exit is eligible. The wavelength survives subsequent glass entries; the refractive index comes from the current solid. The 64-leg budget applies across all interactions per source.
 
 Check room margins, separating axes against mirrors and half-space clearance of the source lattice (last successful manual count at manual edit and requested count on trace). Clearance must exceed 10⁻⁵ m. Reject rather than infer a starting medium. A hit within that tolerance of a second optical face has no unique face normal: terminate and charge **edge** power. Internal triangle diagonals are not edges. The nearer triangle wins with the same tie rules as mirrors. Wrong-way medium transitions or missed internal exits fail preflight.
 

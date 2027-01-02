@@ -77,7 +77,7 @@ fn catalog() {
 #[test]
 fn closed_and_outward() {
     let e = setup(52., 1);
-    let p = e.prism.unwrap();
+    let p = &e.prisms[0];
     let center = p.points.iter().copied().sum::<V>() / 6.;
     let mut edges = vec![];
     for (i, t) in p.triangles.iter().enumerate() {
@@ -150,7 +150,7 @@ fn scalar_snell_and_minimum() {
                 .chunks_exact(10)
                 .find(|v| v[6..9] == prism::RGB[j] && v[9] > 0.13)
                 .unwrap();
-            let p = e.prism.as_ref().unwrap();
+            let p = &e.prisms[0];
             let exit = Vec3::from_slice(&leg[3..]).as_dvec3();
             close((exit - p.points[2]).dot(p.normals[4]), 0., 1e-5);
             close(exit.y, 0., 1e-7);
@@ -179,7 +179,7 @@ fn tir_and_budget() {
     let scene = spectral::Scene {
         room: &e.room,
         mirrors: &[],
-        prism: e.prism.as_ref().unwrap(),
+        prisms: &e.prisms,
         limit: 16,
         budget: 1,
     };
@@ -389,4 +389,78 @@ fn lisbon_primary_wall_intercepts() {
         spreads.push(d[13] - d[25]);
     }
     assert!(spreads[1] > spreads[0]);
+}
+#[test]
+fn profile_geometry_and_power() {
+    for (code, angle) in [(0., 60.), (1., 45.), (2., 30.)] {
+        let mut e = setup(52., 1);
+        let mut a = record(-38., -0.6, 2., 1).to_vec();
+        a.push(code);
+        e.set_prisms(&a).unwrap();
+        let p = &e.prisms[0].points;
+        close(
+            (p[2] - p[0]).angle_between(p[1] - p[0]).to_degrees(),
+            angle,
+            1e-8,
+        );
+        close(
+            (p.iter().copied().sum::<V>() / 6. - glam::Vec3::from_slice(&a[1..]).as_dvec3())
+                .length(),
+            0.,
+            1e-9,
+        );
+        e.trace(1., 16.).unwrap();
+        close(e.stats.light.total(), 1., 1e-7);
+        a[11] = 3.;
+        assert!(e.set_prisms(&a).is_err());
+    }
+}
+#[test]
+fn frame_absorbs_without_publishing_wall_impacts() {
+    let mut e = Engine::new();
+    e.set_direction(0., 0., -1.).unwrap();
+    e.set_frame(&[0.6, 0.4, 0.025, 0.06]).unwrap();
+    e.trace(1., 16.).unwrap();
+    assert_eq!(e.stats.walls, 1);
+    e.set_source(0.31, 0., 2.).unwrap();
+    e.trace(1., 16.).unwrap();
+    assert_eq!(e.stats.walls, 0);
+    close(e.stats.light.absorption, 1., 1e-9);
+    e.set_source(0., 0., 0.03).unwrap();
+    e.set_direction(1., 0., 0.).unwrap();
+    e.trace(1., 16.).unwrap();
+    assert_eq!(e.stats.walls, 0);
+    assert!(e.set_frame(&[6., 4., 0.1, 0.05]).is_err());
+    e.set_frame(&[]).unwrap();
+    e.trace(1., 16.).unwrap();
+    assert_eq!(e.stats.walls, 1);
+}
+#[test]
+fn chained_glass_preserves_bands_and_uses_each_material() {
+    let mut e = Engine::new();
+    e.set_source(0., 1.5, 1.).unwrap();
+    e.set_direction(0., -1., 0.).unwrap();
+    let a = [3., 0., 0.8, 1., 0., 0., 0., 1., 0.5, 0.3, 1., 0.];
+    let mut b = [5., 0., 0., 1., 0., 0., 0., 1., 0.5, 0.3, 2., 1.];
+    let trace = |e: &mut Engine, b: [f32; 12]| {
+        e.set_prisms(&[a, b].concat()).unwrap();
+        e.trace(1., 16.).unwrap();
+        assert!(e.stats.light.entries >= 14);
+        assert!(e.stats.light.exits >= 14);
+        close(e.stats.light.total(), 1., 1e-9);
+        e.data[..e.active].to_vec()
+    };
+    let legs = trace(&mut e, b);
+    e.set_prisms(&[b, a].concat()).unwrap();
+    e.trace(1., 16.).unwrap();
+    assert_eq!(&legs, e.data[..e.active].as_ref());
+    b[10] = 1.;
+    assert_ne!(legs, trace(&mut e, b));
+    b[2] = 0.8;
+    assert!(e.set_prisms(&[a, b].concat()).is_err());
+    assert_eq!(e.prisms.len(), 2);
+    b[2] = 0.;
+    b[0] = 3.;
+    assert!(e.set_prisms(&[a, b].concat()).is_err());
+    assert!(e.set_prisms(&a.repeat(17)).is_err());
 }

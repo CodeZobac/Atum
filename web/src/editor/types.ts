@@ -3,6 +3,7 @@ export type Vec = [number, number, number];
 export type Piece = {
   id: number;
   name: string;
+  profile?: import("./profiles").Profile;
   type: "mirror" | "prism";
   position: Vec;
   q: [number, number, number, number];
@@ -44,4 +45,5 @@ export type Project = {
   pieces: Piece[];
   light: Light;
   grid: boolean;
+  frame?: {rim:number; depth:number};
 };

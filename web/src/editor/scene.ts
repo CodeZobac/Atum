@@ -103,6 +103,7 @@ export function recordsFor(pieces: Piece[]) {
       p.height,
       prism ? (p.material === "F2" ? 2 : 1) : p.rho,
     );
+    if (prism) glass.push(p.profile ?? 0);
   }
   return { input: new Float32Array(mirrors), shape: new Float32Array(glass) };
 }
@@ -126,3 +127,15 @@ export function step(h: History, action: Project | "undo" | "redo"): History {
       : h;
   return { past: [...h.past.slice(-99), h.now], now: action, future: [] };
 }
+
+export const standardFrame = { rim: 0.022, depth: 0.06 };
+export const blank: Project = {
+  ...example,
+  name: "A minha moldura",
+  width: 0.6,
+  height: 0.4,
+  grid: false,
+  frame: standardFrame,
+  light: { ...source, count: 512, beams: false, spots: false },
+  pieces: [],
+};

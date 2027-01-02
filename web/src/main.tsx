@@ -1,5 +1,5 @@
 import { Workshop } from "./editor/Workshop";
-import { example, fromLab, type History } from "./editor/scene";
+import { blank, fromLab, type History } from "./editor/scene";
 import { validate } from "./editor/model";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -77,8 +77,8 @@ function Spectrum({ result: r }: { result: Result }) {
 }
 function App() {
   const [p, set] = useState(initial),
-    [editing, edit] = useState(false),
-    [history, save] = useState<History>({ past: [], now: example, future: [] });
+    [editing, edit] = useState(true),
+    [history, save] = useState<History>({ past: [], now: blank, future: [] });
   const [copy, message] = useState("");
   if (editing)
     return (

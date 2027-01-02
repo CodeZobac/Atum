@@ -1,6 +1,8 @@
 # Quadro · convenções de montagem
 
-**Frente** é a vista a partir de +Z. A origem de oficina é o canto inferior esquerdo. X cresce para a direita, Y para cima, Z para a sala. O quadro (inicialmente 1200 × 800 mm) é uma referência, não interceta luz. A parede traseira fica a −100 mm. Na lateral observa-se a partir de −X. A vista 3D é para inspeção; as cotas são independentes da câmara.
+**Frente** é a vista a partir de +Z. A origem de oficina é o canto inferior esquerdo. X cresce para a direita, Y para cima, Z para a sala. O quadro (600 × 400 mm de início; 1200 × 800 mm no exemplo) tem um aro opaco nas novas montagens. Projetos antigos mantêm o plano de referência sem aro até escolheres **Adicionar aro 3D**. A parede traseira fica a −100 mm. Na lateral observa-se a partir de −X. A vista 3D é para inspeção; as cotas são independentes da câmara.
+
+A largura e a altura medem a abertura útil, sem o aro. Alterá-las mantém as peças à mesma distância do centro; a aplicação rejeita medidas que deixem peças de fora. Escolhe a secção e depois o tamanho (base × comprimento). Os ângulos indicam esquerda, direita e vértice: 60°/60°/60°, 45°/45°/90° ou 30°/60°/90°. Nos dois últimos a base é a hipotenusa. Trocar a secção preserva o centroide e recalcula o percurso dos raios. H-K9L e F2 alteram o prisma existente ou a próxima inserção. Podes montar até 16 prismas. Seleciona um para mudar o vidro ou a secção. **Preparar outro prisma** desmarca a seleção para configurar a próxima peça. Em **Medidas e posição**, confirma as dimensões reais e a distância ao plano antes de imprimir.
 
 | Medida | Oficina (mm) | Motor (m) |
 |---|---|---|
@@ -8,17 +10,30 @@
 | Vertical | Y = 1000(y + H/2) | y = Y/1000 − H/2 |
 | Afastamento | Z = 1000z | z = Z/1000 |
 
-W e H em metros. Medir ao centro da face refletora ou ao centroide do prisma. Não são furos nem espessuras de suporte. O espelho reflete na frente +Z local. O prisma tem secção equilátera, base −Z, aresta do vértice paralela à extrusão +Y. Usar as marcas e os vetores da ficha para distinguir lados. Pitch, yaw e roll são rotações intrínsecas XYZ em graus, mão direita. Perto de yaw ±90° preferir os eixos; a orientação guardada é o quaternion XYZW. A resolução de leitura (0,1 mm e 0,01°) não garante precisão física.
+W e H em metros. Medir ao centro da face refletora ou ao centroide do prisma. Não são furos nem espessuras de suporte. O espelho reflete na frente +Z local. O prisma tem base −Z, aresta do vértice paralela à extrusão +Y. Usar as marcas e os vetores da ficha para distinguir lados. Pitch, yaw e roll são rotações intrínsecas XYZ em graus, mão direita. Perto de yaw ±90° preferir os eixos; a orientação guardada é o quaternion XYZW. A resolução de leitura (0,1 mm e 0,01°) não garante precisão física.
+
+## Antes de cortar
+
+- **Aro** é a largura de cada régua vista de frente (22 mm por defeito); **Profundidade** é a distância de Z=0 até à frente (60 mm). A abertura de 600 × 400 mm dá um exterior de 644 × 444 mm. A traseira é aberta. As quatro réguas absorvem a luz incidente; a cor da madeira é ilustrativa. Uma peça saliente gera aviso, não é encurtada automaticamente.
+- **Resultado** oculta os controlos e os feixes, mantendo os impactos. **Ver sala** mostra o conjunto e **Enquadrar moldura** regressa ao pormenor. Nenhuma destas operações volta a traçar os raios. Muda a hora local para comparar. A percentagem é a potência que chega a todas as superfícies da sala, incluindo luz direta, não a eficiência do prisma. Uma peça pequena pode ficar entre amostras; aumenta **Raios** se necessário.
+- O JSON guarda `frame: {rim, depth}` em metros e `profile` no prisma (0, 1 ou 2 pela ordem acima). A ausência destes campos identifica o quadro sem aro e a secção equilátera. Os leitores anteriores à atualização não abrem ficheiros com os novos campos.
 
 ## Edição
 
 - Selecionar pela lista ou diretamente na peça. Mover no plano XY ou usar Z na vista 3D. Rodar pelos anéis. Encaixe opcional de 1 mm / 1°. Para uma cota exata confirmar o campo com Enter. Escape cancela o gesto; um arrasto confirmado é uma alteração. Desfazer/refazer mantém até 100 alterações recentes.
-- O motor v4 aceita vários espelhos e um prisma. As dimensões do prisma são lado e extrusão. O encaixe geométrico testa os quatro ou seis vértices; admite ruído de 10⁻⁹ m no contacto com o quadro. Teste por eixos separadores: contacto entre peças não permitido, folga de 10⁻⁵ m para o vidro. Sobreposição só na vista frontal gera aviso. A validação final da sala, fonte, janela e traçado cabe ao [motor](contract.md).
+- O motor v6 aceita vários espelhos e até 16 prismas. As dimensões do prisma são base e extrusão. O encaixe geométrico testa os quatro ou seis vértices; admite ruído de 10⁻⁹ m no contacto com o quadro. Teste por eixos separadores: contacto entre peças não permitido, folga de 10⁻⁵ m para o vidro. Sobreposição só na vista frontal gera aviso. A validação final da sala, fonte, janela e traçado cabe ao [motor](contract.md).
 - Durante o gesto mantém-se a projeção anterior. Ao largar, confirma-se a revisão após simular, sem reduzir a amostragem. Repor fecha um aviso de edição rejeitada. Noite e zero raios são válidos. Hora local e fuso IANA seguem o [modelo solar](solar.md); horas repetidas ou inexistentes não são aceites.
 - Os nove cenários de laboratório continuam independentes do quadro. **Copiar para quadro** testa as dimensões iniciais sem redimensionar nem deslocar peças. Uma cena demasiado grande é recusada. **Quadro** abre o trabalho da sessão.
+
+## Dia solar
+
+1. Em **Projeto e ficheiros → Tríptico · Lisboa** abre [a composição de exemplo](triptico.json), ou usa as tuas peças. Define data, latitude, longitude, fuso, orientação da normal da parede e janela em **Luz** e **Simulação avançada**. A sala é fixa: largura 6 m, altura 4 m, fundo 4,1 m. A textura do aro e os reflexos de estúdio no vidro e no espelho são ilustrativos e independentes do motor ótico.
+2. Em **Dia solar → Analisar o dia inteiro**, um worker calcula 288 instantes locais de 00:00 a 23:55, de cinco em cinco minutos. Horas ambíguas ou inexistentes ficam de fora. Sem sol direto ou sem prismas dispensa-se o traçado espectral. O dourado marca luz direta na janela, as cores assinalam dispersão possível. A reprodução pode avançar 5, 15 ou 30 minutos de cada vez e aguarda a confirmação da imagem anterior. O cálculo é invalidado ao alterar a cena física, a data, a janela ou a amostragem.
+3. Escolhe uma ocorrência para ver o instante de maior produto entre potência mínima das três bandas e separação na superfície. As distâncias referem-se ao impacto verde; esquerda e direita são vistas de frente para a moldura. A abertura é amostrada com o mesmo número de raios da simulação. Para cada raio e face, usamos os impactos mais fortes de 450, 530 e 620 nm, com pelo menos 0,1% da potência incidente desse raio cada. Exigimos separação azul–vermelho de pelo menos um raio de mancha, verde intermédio (distâncias individuais ≥8% da separação; soma ≤108%). Agrupamos amostras consecutivas por face, não necessariamente pelo mesmo caminho ótico.
+4. A deteção é indicativa. Não modela claridade ambiente, nebulosidade, obstruções reais nem o contraste necessário ao olho humano. Pode agregar ramos distintos, omitir efeitos breves ou falhar com poucos raios. Confirma no local antes de cortar. A reprodução não altera os materiais ou a geometria; guarda a hora atual ao exportar, não os resultados do dia.
 
 ## Ficheiros
 
 [Exemplo v1](oficina.json). `atum.project.v1` usa metros, IDs inteiros 0…16777216, coordenadas do motor, dimensões e quaternion sem arredondamento de leitura. A fonte manual situa-se em (0,0,2) m; janela em Z=4 m; localização, fuso e hora são incluídos mesmo em modo manual. Rever a localização antes de partilhar. Os resultados são recalculados ao abrir; sem histórico, câmara ou memória WASM no ficheiro. Para reproduzir o PDF abrir o exemplo, selecionar Ficha e imprimir. Desenhos sem escala, agrupados em até três peças por folha com IDs correspondentes.
 
-**Antes de montar:** verificar percurso solar e encandeamento. O modelo não conhece ferragens, espessuras reais nem resistência estrutural e não certifica a instalação.
+**Antes de montar:** verificar percurso solar e encandeamento. O modelo não conhece ferragens, espessura do espelho nem resistência estrutural e não certifica a instalação.

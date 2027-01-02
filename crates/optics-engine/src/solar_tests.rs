@@ -51,7 +51,7 @@ fn sun(e: &mut Engine, n: usize) {
 #[test]
 fn analytic_and_faces() {
     let mut e = Engine::new();
-    assert_eq!(contract_version(), 4);
+    assert_eq!(contract_version(), 6);
     sun(&mut e, 1);
     assert_eq!(e.hits[7], 4.);
     close(e.hits[1] as f64, 1. - 4.1 / SQRT3, 1e-4);

@@ -20,6 +20,7 @@ struct Mirror {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
     Wall,
+    Frame,
     Mirror(f32),
     Glass(usize),
 }
@@ -60,6 +61,7 @@ pub const WALL_BASE: u32 = 16777217;
 pub struct Room {
     pub min: V,
     pub max: V,
+    pub frame: Option<Frame>,
     pub walls: [Quad; 6],
 }
 impl Room {
@@ -91,7 +93,12 @@ impl Room {
                 V::AXES[axis],
             )
         });
-        Ok(Self { min, max, walls })
+        Ok(Self {
+            min,
+            max,
+            walls,
+            frame: None,
+        })
     }
     pub fn mirrors(&self, input: &[f32]) -> Result<Vec<Quad>, String> {
         if input.len() % 11 != 0 || !input.iter().all(|v| v.is_finite()) {
@@ -139,5 +146,34 @@ impl Room {
                 Ok(q)
             })
             .collect()
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Frame {
+    pub x: f64,
+    pub y: f64,
+    pub rim: f64,
+    pub depth: f64,
+}
+impl Frame {
+    pub fn new(a: &[f32], room: &Room) -> Result<Self, String> {
+        if a.len() != 4 || !a.iter().all(|v| v.is_finite() && *v > 0.) {
+            return Err("Invalid frame".into());
+        }
+        let f = Self {
+            x: a[0] as f64 / 2.,
+            y: a[1] as f64 / 2.,
+            rim: a[2] as f64,
+            depth: a[3] as f64,
+        };
+        if !f.fits(room) {
+            return Err("Frame outside room".into());
+        }
+        Ok(f)
+    }
+    pub fn fits(&self, room: &Room) -> bool {
+        room.contains(V::new(-self.x - self.rim, -self.y - self.rim, 0.))
+            && room.contains(V::new(self.x + self.rim, self.y + self.rim, self.depth))
     }
 }
